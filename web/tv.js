@@ -34,6 +34,11 @@ var TV = (function () {
     // 8 moves along the shelf; with flat, at most 75 ms and 13 frames. Not with lite, which has no shadows or
     // animations to spare, and where the layers flat asks for would only take memory.
     document.documentElement.className += ' flat';
+  } else if (webos && (window.devicePixelRatio || 1) >= 2) {
+    // LG at 4K (55QNED73, webOS, Chrome 120, 2 GB, ratio 2): the soft shadows were repainted at 4K on every frame of a
+    // move, 26-32 fps and 32-42 % of frames late. With `deep` (home.css) each moving part is its own layer, so its
+    // shadow is drawn once: 58 fps and 3 % late, the same look.
+    document.documentElement.className += ' deep';
   }
 
   /** One Luna call; done(result) with null on failure. */

@@ -660,6 +660,50 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .flat #home, .flat #drawer, .flat #cards, .flat .card, .flat #tiles, .flat .tile { will-change: transform; }
 .flat #top { will-change: opacity; }
 
+/* LGs at 4K (see tv.js): the same look, drawn so a move only moves layers. Each part that moves is its own layer, so
+   its shadow is rasterized once; shadows change at once instead of fading (the fade repainted them at 4K every frame);
+   the drawer slides in from off screen without fading as a whole; a drawer key's white plate and its shadow are
+   painted once and only fade. */
+.deep #tiles, .deep #cards, .deep .tile, .deep .card, .deep .tab, .deep .key, .deep .cell .face, .deep .round,
+.deep #home, .deep #drawer { will-change: transform; }
+.deep #top, .deep #sky .lift { will-change: opacity; }
+.deep .tile, .deep .card .img, .deep .tab, .deep .cell .face, .deep .round {
+  -webkit-transition-property: -webkit-transform, transform, opacity, background-color, color !important;
+  transition-property: transform, opacity, background-color, color !important;
+}
+.deep .card .layer { width: 320px; will-change: transform; }
+.deep .card .back { width: 1040px; }
+.deep #drawer { opacity: 1 !important; }
+.deep .key {
+  -webkit-transition: -webkit-transform 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.2) !important;
+  transition: transform 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.2) !important;
+}
+.deep .key::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: #F5F5F7;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  -webkit-transition: opacity 0.19s;
+  transition: opacity 0.19s;
+  will-change: opacity;
+  z-index: -1;
+}
+.deep .key.focus::before { opacity: 1; }
+.deep .key.glass.focus {
+  background: linear-gradient(rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.66));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1), inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+.night.deep .key.glass.focus {
+  background: linear-gradient(rgba(38, 38, 42, 0.78), rgba(17, 17, 19, 0.64));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
 /*
  * MARK: - Right to left (Arabic)
  * home.js puts what it places (shelf, cards, drawer, buttons) at distances from the start edge, which is the right one
