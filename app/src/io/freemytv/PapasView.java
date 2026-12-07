@@ -659,7 +659,9 @@ final class PapasView extends FrameLayout {
                         AppLog.w("papas: logo " + x.pkg + " " + e);
                     }
                     Bitmap l = logo;
-                    main.post(() -> {
+                    // On this view's own queue: pause() and encender() empty `main`, and at power-on the home screen
+                    // pauses and resumes while the TV settles, which dropped the logos until the next resume.
+                    post(() -> {
                         x.logo = l;
                         invalidate();
                     });
@@ -668,7 +670,7 @@ final class PapasView extends FrameLayout {
             IO.execute(() -> {
                 Claro claro = buscarClaro();
                 List<Tarjeta> nuevas = armarTarjetas(claro);
-                main.post(() -> {
+                post(() -> {   // this view's queue, as the logos
                     for (Ficha x : fichas) if (x.kind == 1) {
                         x.estado = claro == null ? "buscar caja" : claro.item.connected ? "caja lista" : "HDMI " + claro.item.number;
                         x.verde = claro != null && claro.item.connected;
