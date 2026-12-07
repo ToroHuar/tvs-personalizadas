@@ -116,7 +116,6 @@ final class PapasView extends FrameLayout {
         for (Capa c : capas) addView(c, new LayoutParams(-1, -1));
         encima = new Encima(a);
         addView(encima, new LayoutParams(-1, -1));
-        if (salva) encima.setVisibility(GONE);   // no greeting, signature, veil or tiles over the screensaver
         nombre = new Texto(a, Letras.corm(600, true), 58, 0xfffff3e0, true);
         fecha = new Texto(a, Letras.corm(500, true), 28, 0xffe0ccb0, salva);   // over the whole photo: a shadow too
         fecha.raya = true;
@@ -179,7 +178,7 @@ final class PapasView extends FrameLayout {
     void resume() {
         enFrente = true;
         fotos.setListener(alLlegar);
-        if (!salva) encima.leer();
+        encima.leer();
         fotos.refreshIfStale();
         if (!prendido || apagado) encender();
         else seguir();
@@ -192,7 +191,7 @@ final class PapasView extends FrameLayout {
         apagado = pm != null && !pm.isInteractive();   // the TV went off: next time it comes on, the whole welcome again
         main.removeCallbacksAndMessages(null);
         for (Capa c : capas) c.parar();
-        if (!salva) encima.parar();
+        encima.parar();
     }
 
     void destroy() {
@@ -587,7 +586,7 @@ final class PapasView extends FrameLayout {
         private final PathMeasure medida;
         private Bitmap sombra;
         private int sombraS;
-        private Shader velo1, velo2, velo3;
+        private Shader velo1, velo2, velo3, sombraArriba;
         private final Runnable minuto = new Runnable() {
             @Override public void run() {
                 invalidate();
@@ -651,7 +650,7 @@ final class PapasView extends FrameLayout {
             HomeData data = HomeData.get(getContext());
             data.addListener(clima);
             data.refreshIfStale();
-            for (Ficha x : fichas) if (x.pkg != null && x.label != null && x.logo == null && (x.logoH > 0 || x.logoW > 0)) {
+            if (!salva) for (Ficha x : fichas) if (x.pkg != null && x.label != null && x.logo == null && (x.logoH > 0 || x.logoW > 0)) {
                 IO.execute(() -> {
                     Bitmap logo = null;
                     try {
@@ -814,6 +813,27 @@ final class PapasView extends FrameLayout {
         @Override protected void onDraw(Canvas c) {
             float W = getWidth(), H = getHeight();
             if (W == 0) return;
+            if (salva) {   // the screensaver: only the time, the date and the weather, over a soft shade at the top
+                // a warm dark pool behind the corner's words, fading out long before the faces
+                if (sombraArriba == null) {
+                    RadialGradient g = new RadialGradient(0, 0, 1, new int[] {a(0x0b0908, .78f), a(0x0b0908, .5f), a(0x0b0908, 0)},
+                            new float[] {0, .5f, 1}, Shader.TileMode.CLAMP);
+                    Matrix m = new Matrix();
+                    m.setScale(.46f * W, .42f * H);
+                    m.postTranslate(W - .13f * W, .12f * H);
+                    g.setLocalMatrix(m);
+                    sombraArriba = g;
+                }
+                q.setColor(0xff000000);
+                q.setShader(sombraArriba);
+                c.drawRect(.4f * W, 0, W, .55f * H, q);
+                q.setShader(null);
+                c.save();
+                c.scale(k, k);
+                reloj(c);
+                c.restore();
+                return;
+            }
             velo(c, W, H);
             long t = prendeT;
             float ve = FUNDE.getInterpolation(cl((t - 500) / 1400f));
