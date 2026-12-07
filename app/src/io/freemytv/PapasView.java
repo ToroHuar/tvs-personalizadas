@@ -30,6 +30,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.animation.Interpolator;
@@ -61,12 +62,12 @@ final class PapasView extends FrameLayout {
         return !Config.PAPAS_NAME.trim().isEmpty();
     }
 
-    // ---- the photo change (ronda 5): each photo stays 8 s, the next comes in over it with a 2.6 s fade, and each one
-    // comes 4 % closer over its whole life, toward its center: it breathes, it doesn't move
-    private static final long P = 8000, F = 2600, VIDA = P + F, PRENDE = 1600;
-    private static final float ACERCA = 1.04f, OX = 0.58f, OY = 0.42f;
+    // ---- the photo change (ronda 5): each photo stays 8 s, the next comes in over it with a 2.6 s fade (Fundido). The
+    // mock-up's slow 4 % approach is off: measured on the JVC (2026-12-06), only the fade fits its GPU
+    private static final long P = 8000, F = 2600, PRENDE = 1600;
+    /** From here down the veil over the photos is solid ink: the photos aren't drawn there (Capa.onDraw). */
+    private static final float VISIBLE_H = .80f;
     private static final Interpolator FUNDE = new PathInterpolator(.45f, .05f, .25f, 1f);   // starts very slow, lands softly
-    private static final Interpolator DERIVA = new PathInterpolator(.25f, .1f, .25f, 1f);
     private static final Interpolator SUBE = new PathInterpolator(.22f, 1f, .36f, 1f);      // leaves fast, settles slow
     private static final Interpolator BAJA = new PathInterpolator(.55f, 0f, 1f, .45f);
     private static final Interpolator FOCO = new PathInterpolator(.2f, .8f, .2f, 1f);
@@ -87,6 +88,7 @@ final class PapasView extends FrameLayout {
     private int turno;
     private float k = 1;
     private boolean prendido, apagado = true, enFrente;
+    private final Paint fondo = new Paint();
     private PapasFotos.Foto lista;       // decoded and waiting for its turn
     private Bitmap listaBmp;
 
@@ -95,7 +97,8 @@ final class PapasView extends FrameLayout {
         activity = a;
         Letras.init(a);
         prefs = a.getSharedPreferences("papas", Context.MODE_PRIVATE);
-        setBackgroundColor(0xff0b0908);
+        setWillNotDraw(false);   // the dark background is drawn in onDraw, and only where no photo covers it
+        fondo.setColor(0xff0b0908);
         setClipChildren(false);
         capas = new Capa[] {new Capa(a), new Capa(a)};
         for (Capa c : capas) addView(c, new LayoutParams(-1, -1));
@@ -113,6 +116,12 @@ final class PapasView extends FrameLayout {
         todas = new Todas(a);
         todas.setVisibility(INVISIBLE);
         addView(todas, new LayoutParams(-1, -1));
+        // The photos stack with translationZ 0/1 (mostrar); a FrameLayout draws by Z first, so everything over them sits
+        // higher, or the incoming photo would cover the greeting and the tiles. No outline: no shadow.
+        for (View v : new View[] {encima, nombre, fecha, aviso, todas}) {
+            v.setOutlineProvider(null);
+            v.setTranslationZ(2);
+        }
         fotos = PapasFotos.get(a);
         fotos.setListener(() -> {
             baraja.added(fotos.fotos());
@@ -120,13 +129,20 @@ final class PapasView extends FrameLayout {
         });
     }
 
+    /**
+     * The warm dark background: all of it while no photo is fully in (before the first one, at power-on); then only the
+     * strip under the photos. Under an opaque photo it would be one more full screen to fill on every frame of the change,
+     * and this TV's GPU is short.
+     */
+    @Override protected void onDraw(Canvas c) {
+        float top = 0;
+        for (Capa x : capas) if (x.cubre()) top = getHeight() * VISIBLE_H;   // a photo covers the top: only the strip below
+        c.drawRect(0, top, getWidth(), getHeight(), fondo);
+    }
+
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
         k = w / 1920f;
-        for (Capa c : capas) {
-            c.setPivotX(w * OX);
-            c.setPivotY(h * OY);
-        }
         place(nombre, 440);
         place(fecha, 506);
         place(aviso, 1000);
@@ -178,6 +194,7 @@ final class PapasView extends FrameLayout {
         prendido = true;
         main.removeCallbacksAndMessages(null);
         for (Capa c : capas) c.vaciar();
+        invalidate();   // no photo yet: the dark background again
         lista = null;
         listaBmp = null;
         nombre.esconder();
@@ -253,7 +270,10 @@ final class PapasView extends FrameLayout {
         nueva.poner(b);
         nueva.setTranslationZ(1);
         vieja.setTranslationZ(0);
-        nueva.entrar(prende ? PRENDE : F, () -> vieja.vaciar());
+        nueva.entrar(prende ? PRENDE : F, () -> {
+            vieja.vaciar();
+            invalidate();   // the new photo covers it all now: the background below stops being drawn (onDraw)
+        });
         if (prende) {
             nombre.entrar(f.pie, 900);
             fecha.entrar(f.fecha, 900 + 260);
@@ -266,12 +286,67 @@ final class PapasView extends FrameLayout {
         main.postDelayed(this::precargar, Math.max(F, PRENDE) + 200);
     }
 
-    /** One photo at full screen. Only its opacity and its scale change: the GPU moves it without drawing it again. */
+    /**
+     * The fade of a photo coming in, at half the screen's rate: its opacity changes on every other vsync. A 2.6 s fade
+     * moves about 1 % per frame, so 30 even frames look the same as 60; and at 60 this JVC's pipeline stalls on about one
+     * frame in ten waiting for a free buffer (dequeueBuffer ~17 ms, measured 2026-12-06), which is what the eye catches.
+     */
+    private static final class Fundido implements Choreographer.FrameCallback {
+        private final View v;
+        private final long ms;
+        private final Runnable hecho;
+        private long t0 = -1;
+        private boolean corre, toca;
+
+        Fundido(View v, long ms, Runnable hecho) {
+            this.v = v;
+            this.ms = ms;
+            this.hecho = hecho;
+        }
+
+        void start() {
+            corre = true;
+            v.setAlpha(0);
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+
+        @Override public void doFrame(long nanos) {
+            if (!corre) return;
+            if (t0 < 0) t0 = nanos;
+            float x = (nanos - t0) / 1e6f / ms;
+            if (x >= 1) {
+                fin();
+                return;
+            }
+            toca = !toca;
+            if (toca) v.setAlpha(FUNDE.getInterpolation(x));
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+
+        boolean isStarted() {
+            return corre;
+        }
+
+        /** Jumps to the end: fully in, and the photo below let go. */
+        void end() {
+            if (!corre) return;
+            Choreographer.getInstance().removeFrameCallback(this);
+            fin();
+        }
+
+        private void fin() {
+            corre = false;
+            v.setAlpha(1);
+            hecho.run();
+        }
+    }
+
+    /** One photo at full screen. Only its opacity changes: the GPU fades it without drawing it again. */
     private static final class Capa extends View {
         Bitmap bmp;
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private final Rect dst = new Rect();
-        private ObjectAnimator funde, acerca;
+        private final Rect src = new Rect(), dst = new Rect();
+        private Fundido funde;
 
         Capa(Context c) {
             super(c);
@@ -283,6 +358,11 @@ final class PapasView extends FrameLayout {
             return false;   // one picture: its opacity goes straight to it, with no extra layer
         }
 
+        /** Covers the whole screen by itself: a photo (they come opaque from the Razer), fully faded in. */
+        boolean cubre() {
+            return bmp != null && getVisibility() == VISIBLE && getAlpha() >= 1f;
+        }
+
         void poner(Bitmap b) {
             bmp = b;
             invalidate();
@@ -290,28 +370,20 @@ final class PapasView extends FrameLayout {
 
         void entrar(long ms, Runnable hecho) {
             setAlpha(0);
-            setScaleX(ACERCA);
-            setScaleY(ACERCA);
             setVisibility(VISIBLE);
-            funde = ObjectAnimator.ofFloat(this, ALPHA, 0, 1).setDuration(ms);
-            funde.setInterpolator(FUNDE);
-            funde.addListener(new AnimatorListenerAdapter() {
-                private boolean cancelled;
-                @Override public void onAnimationCancel(Animator a) { cancelled = true; }
-                @Override public void onAnimationEnd(Animator a) { if (!cancelled) hecho.run(); }
-            });
-            acerca = ObjectAnimator.ofPropertyValuesHolder(this, PropertyValuesHolder.ofFloat(SCALE_X, ACERCA, 1),
-                    PropertyValuesHolder.ofFloat(SCALE_Y, ACERCA, 1)).setDuration(VIDA);
-            acerca.setInterpolator(DERIVA);
+            funde = new Fundido(this, ms, hecho);
             funde.start();
-            acerca.start();
         }
 
-        /** Stops where it is (another app in front, or the TV off). */
+        /**
+         * Stops where it is (another app in front, or the TV off). A fade still running jumps to its end, so the photo
+         * below is let go. Only a running one, and the field cleared first: the end lets go of the other layer, and the two
+         * layers must not empty each other back and forth.
+         */
         void parar() {
-            if (funde != null) funde.end();
-            if (acerca != null) acerca.cancel();
-            funde = acerca = null;
+            Fundido f = funde;
+            funde = null;
+            if (f != null && f.isStarted()) f.end();
         }
 
         void vaciar() {
@@ -322,8 +394,12 @@ final class PapasView extends FrameLayout {
 
         @Override protected void onDraw(Canvas c) {
             if (bmp == null) return;
-            dst.set(0, 0, getWidth(), getHeight());
-            c.drawBitmap(bmp, null, dst, paint);
+            // Only the top 80 %: below it the veil over the photos (Encima.velo) is solid, and this TV's GPU is short,
+            // so the hidden part isn't filled twice on every frame of the change.
+            int h = Math.round(getHeight() * VISIBLE_H);
+            src.set(0, 0, bmp.getWidth(), Math.round(bmp.getHeight() * VISIBLE_H));
+            dst.set(0, 0, getWidth(), h);
+            c.drawBitmap(bmp, src, dst, paint);
         }
     }
 
@@ -584,8 +660,8 @@ final class PapasView extends FrameLayout {
         void parar() {
             removeCallbacks(minuto);
             HomeData.get(getContext()).removeListener(clima);
-            if (mueve != null) mueve.end();
-            if (prende != null) prende.end();
+            if (mueve != null && mueve.isStarted()) mueve.end();   // end() on a finished one would play it again
+            if (prende != null && prende.isStarted()) prende.end();
         }
 
         /** Power-on: what's over the photos appears a little after the first photo; the signature writes itself. */
@@ -733,7 +809,7 @@ final class PapasView extends FrameLayout {
                 int ink = 0x0b0908;
                 velo1 = new LinearGradient(0, 0, 0, H,
                         new int[] {a(ink, .80f), a(ink, .32f), a(ink, .10f), a(ink, .55f), a(ink, .93f), a(ink, 1)},
-                        new float[] {0, .22f, .38f, .52f, .64f, .80f}, Shader.TileMode.CLAMP);
+                        new float[] {0, .22f, .38f, .52f, .64f, VISIBLE_H}, Shader.TileMode.CLAMP);
                 velo2 = new LinearGradient(0, 0, W, 0, new int[] {a(ink, .55f), a(ink, 0)}, new float[] {0, .45f}, Shader.TileMode.CLAMP);
                 // radial-gradient(120% 90% at 55% 35%, transparent 55%, rgba(30,14,6,.55) 100%): an ellipse 1.2 W x 0.9 H
                 RadialGradient v = new RadialGradient(0, 0, 1.2f * W, new int[] {a(0x1e0e06, 0), a(0x1e0e06, 0), a(0x1e0e06, .55f)},
@@ -744,6 +820,7 @@ final class PapasView extends FrameLayout {
                 v.setLocalMatrix(m);
                 velo3 = v;
             }
+            q.setColor(0xff000000);   // a shader is drawn with the paint's alpha: it must be opaque, whatever came before
             q.setShader(velo1);
             c.drawRect(0, 0, W, H, q);
             q.setShader(velo2);
@@ -809,10 +886,12 @@ final class PapasView extends FrameLayout {
             float wa = p.measureText(ampm);
             p.setTypeface(Letras.corm(600, false));
             p.setTextSize(136);
+            p.setFontFeatureSettings("'lnum'");   // full-height figures: Cormorant's old-style "10" reads as "IO"
             float wh = p.measureText(hora);
             float b = baseline(top, lh);
             p.setColor(0xfffff6ea);
             c.drawText(hora, right - wa - 8 - wh, b, p);
+            p.setFontFeatureSettings(null);
             p.setTypeface(Letras.corm(500, true));
             p.setTextSize(44);
             p.setColor(0xffd9c7ae);
@@ -873,6 +952,7 @@ final class PapasView extends FrameLayout {
                 float cx = r.centerX(), cy = r.centerY();
                 float len = (float) (Math.abs(r.width() * Math.cos(ang)) + Math.abs(r.height() * Math.sin(ang))) / 2;
                 float dx = (float) Math.cos(ang) * len, dy = (float) Math.sin(ang) * len;
+                q.setColor(0xff000000);   // opaque paint: the faint top-edge light just above would fade the whole gradient
                 q.setShader(new LinearGradient(cx - dx, cy - dy, cx + dx, cy + dy, x.fondo[0], x.fondo[1], Shader.TileMode.CLAMP));
             } else q.setColor(x.fondo[0]);
             c.drawRoundRect(body, rad, rad, q);
