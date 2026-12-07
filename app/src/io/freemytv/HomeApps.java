@@ -214,6 +214,12 @@ final class HomeApps {
         return Prefs.shelfRecent() ? Recent.order(c, items) : items;
     }
 
+    /** The colored logo of a known shelf app (SHELF), lifted from its TV art; null if it has none (PapasView). */
+    static Bitmap shelfLogoFor(Context c, String pkg) {
+        String[] d = known(pkg);
+        return d == null ? null : shelfLogo(c, d[0], d[2], d[4], true);
+    }
+
     private static String[] known(String pkg) {
         for (String[] d : SHELF) if (d[2].equals(pkg)) return d;
         return null;

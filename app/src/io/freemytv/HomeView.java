@@ -4335,7 +4335,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * Another app wrote this link (#94's linkIntent, by @GizmoH2o): it only ever opens that app, never ours or a third
      * one, with no selector and no permissions handed along. Null if it can't be used.
      */
-    private static Intent linkIntent(String uri, String pkg) {
+    static Intent linkIntent(String uri, String pkg) {
         if (HomeMode.PKG.equals(pkg)) return null;
         Intent intent;
         try {

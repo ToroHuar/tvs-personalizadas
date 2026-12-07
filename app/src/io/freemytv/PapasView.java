@@ -1,0 +1,1416 @@
+package io.freemytv;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BlurMaskFilter;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.FrameLayout;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The parents' home screen ("Modo Papás"), on when config.properties names them (papas_name). Their family photos fill
+ * the screen and pass by themselves, at random; over them, a greeting by the hour signed by hand, the time, six big
+ * tiles and "Seguir viendo". Approved mock-up: maquetas-lima/v5/papas.html?v=b (ToroHuar, 2026-12-06).
+ *
+ * Built to stay smooth on a weak TV (a 32-bit JVC with 2 GB): photos come ready to show (PapasFotos) and are decoded
+ * straight to the GPU; the change of photo only animates opacity and scale; everything drawn over them is one
+ * hardware layer, redrawn only when something on it changes (the focus, the minute, the power-on writing).
+ * Everything is laid out on the TV's 1920x1080 and scaled by k.
+ */
+final class PapasView extends FrameLayout {
+    static boolean on() {
+        return !Config.PAPAS_NAME.trim().isEmpty();
+    }
+
+    // ---- the photo change (ronda 5): each photo stays 8 s, the next comes in over it with a 2.6 s fade, and each one
+    // comes 4 % closer over its whole life, toward its center: it breathes, it doesn't move
+    private static final long P = 8000, F = 2600, VIDA = P + F, PRENDE = 1600;
+    private static final float ACERCA = 1.04f, OX = 0.58f, OY = 0.42f;
+    private static final Interpolator FUNDE = new PathInterpolator(.45f, .05f, .25f, 1f);   // starts very slow, lands softly
+    private static final Interpolator DERIVA = new PathInterpolator(.25f, .1f, .25f, 1f);
+    private static final Interpolator SUBE = new PathInterpolator(.22f, 1f, .36f, 1f);      // leaves fast, settles slow
+    private static final Interpolator BAJA = new PathInterpolator(.55f, 0f, 1f, .45f);
+    private static final Interpolator FOCO = new PathInterpolator(.2f, .8f, .2f, 1f);
+
+    private static final String CABLEGO = "pe.econocable.tv", NETFLIX = "com.netflix.ninja", YOUTUBE = "com.google.android.youtube.tv";
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "papas"));
+
+    private final Activity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final PapasFotos fotos;
+    private final PapasFotos.Baraja baraja = new PapasFotos.Baraja();
+    private final SharedPreferences prefs;
+    private final Capa[] capas;
+    private final Encima encima;
+    private final Texto nombre, fecha;
+    private final Todas todas;
+    private final Texto aviso;
+    private int turno;
+    private float k = 1;
+    private boolean prendido, apagado = true, enFrente;
+    private PapasFotos.Foto lista;       // decoded and waiting for its turn
+    private Bitmap listaBmp;
+
+    PapasView(Activity a) {
+        super(a);
+        activity = a;
+        Letras.init(a);
+        prefs = a.getSharedPreferences("papas", Context.MODE_PRIVATE);
+        setBackgroundColor(0xff0b0908);
+        setClipChildren(false);
+        capas = new Capa[] {new Capa(a), new Capa(a)};
+        for (Capa c : capas) addView(c, new LayoutParams(-1, -1));
+        encima = new Encima(a);
+        addView(encima, new LayoutParams(-1, -1));
+        nombre = new Texto(a, Letras.corm(600, true), 58, 0xfffff3e0, true);
+        fecha = new Texto(a, Letras.corm(500, true), 28, 0xffe0ccb0, false);
+        fecha.raya = true;
+        addView(nombre, new LayoutParams(-1, -2));
+        addView(fecha, new LayoutParams(-1, -2));
+        aviso = new Texto(a, Letras.lex(400), 28, 0xfff7efe4, false);
+        aviso.centrado = true;
+        aviso.setAlpha(0);
+        addView(aviso, new LayoutParams(-1, -2));
+        todas = new Todas(a);
+        todas.setVisibility(INVISIBLE);
+        addView(todas, new LayoutParams(-1, -1));
+        fotos = PapasFotos.get(a);
+        fotos.setListener(() -> {
+            baraja.added(fotos.fotos());
+            if (enFrente && capas[turno].bmp == null) siguiente();   // the first photos just arrived
+        });
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        k = w / 1920f;
+        for (Capa c : capas) {
+            c.setPivotX(w * OX);
+            c.setPivotY(h * OY);
+        }
+        place(nombre, 440);
+        place(fecha, 506);
+        place(aviso, 1000);
+    }
+
+    private void place(Texto t, float top) {
+        LayoutParams lp = (LayoutParams) t.getLayoutParams();
+        lp.topMargin = Math.round((top - 20) * k);
+        t.setLayoutParams(lp);
+    }
+
+    // MARK: - life
+
+    void resume() {
+        enFrente = true;
+        encima.leer();
+        fotos.refreshIfStale();
+        if (!prendido || apagado) encender();
+        else seguir();
+        apagado = false;
+    }
+
+    void pause() {
+        enFrente = false;
+        PowerManager pm = activity.getSystemService(PowerManager.class);
+        apagado = pm != null && !pm.isInteractive();   // the TV went off: next time it comes on, the whole welcome again
+        main.removeCallbacksAndMessages(null);
+        for (Capa c : capas) c.parar();
+        encima.parar();
+    }
+
+    void destroy() {
+        pause();
+        fotos.setListener(null);
+    }
+
+    /** The Home button: back to the first tile, the apps closed. */
+    void inicio() {
+        todas.cerrar(false);
+        encima.enfocar(0, 0, true);
+    }
+
+    void verTodas() {
+        todas.abrir();
+    }
+
+    /** The TV comes on: the first photo comes out of black, then the rest, and the signature writes itself. */
+    private void encender() {
+        prendido = true;
+        main.removeCallbacksAndMessages(null);
+        for (Capa c : capas) c.vaciar();
+        lista = null;
+        listaBmp = null;
+        nombre.esconder();
+        fecha.esconder();
+        encima.prender();
+        encima.enfocar(0, 0, false);
+        siguienteDesde(true);
+    }
+
+    /** Back from an app: the photo on screen stays, and the next one comes at its time. */
+    private void seguir() {
+        if (capas[turno].bmp == null) {
+            siguienteDesde(false);
+            return;
+        }
+        main.postDelayed(this::siguiente, P);
+        precargar();
+    }
+
+    private void siguiente() {
+        siguienteDesde(false);
+    }
+
+    private void siguienteDesde(boolean prende) {
+        main.removeCallbacksAndMessages(null);
+        if (lista != null && listaBmp != null) {
+            mostrar(lista, listaBmp, prende);
+            lista = null;
+            listaBmp = null;
+            return;
+        }
+        PapasFotos.Foto f = baraja.next(fotos.fotos());
+        if (f == null) return;   // no photos yet: the warm dark background, until PapasFotos brings some
+        IO.execute(() -> {
+            Bitmap b = decodificar(f);
+            main.post(() -> {
+                if (!enFrente) return;
+                if (b != null) mostrar(f, b, prende);
+                else main.postDelayed(this::siguiente, 500);
+            });
+        });
+    }
+
+    /** The next photo, decoded now so that it is ready at its time (a 1080p JPEG takes a while on this TV). */
+    private void precargar() {
+        PapasFotos.Foto f = baraja.next(fotos.fotos());
+        if (f == null) return;
+        IO.execute(() -> {
+            Bitmap b = decodificar(f);
+            main.post(() -> {
+                lista = f;
+                listaBmp = b;
+            });
+        });
+    }
+
+    private static Bitmap decodificar(PapasFotos.Foto f) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.HARDWARE;   // straight to the GPU: nothing on the app's own memory
+        try {
+            return BitmapFactory.decodeFile(f.file.getPath(), o);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            AppLog.w("papas: " + f.id + ": " + e);
+            return null;
+        }
+    }
+
+    private void mostrar(PapasFotos.Foto f, Bitmap b, boolean prende) {
+        Capa vieja = capas[turno];
+        turno ^= 1;
+        Capa nueva = capas[turno];
+        nueva.parar();
+        nueva.poner(b);
+        nueva.setTranslationZ(1);
+        vieja.setTranslationZ(0);
+        nueva.entrar(prende ? PRENDE : F, () -> vieja.vaciar());
+        if (prende) {
+            nombre.entrar(f.pie, 900);
+            fecha.entrar(f.fecha, 900 + 260);
+        } else {
+            long llega = (long) (F * 0.36f);
+            nombre.cambiar(f.pie, llega);
+            fecha.cambiar(f.fecha, llega + 260);
+        }
+        main.postDelayed(this::siguiente, P);
+        main.postDelayed(this::precargar, Math.max(F, PRENDE) + 200);
+    }
+
+    /** One photo at full screen. Only its opacity and its scale change: the GPU moves it without drawing it again. */
+    private static final class Capa extends View {
+        Bitmap bmp;
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Rect dst = new Rect();
+        private ObjectAnimator funde, acerca;
+
+        Capa(Context c) {
+            super(c);
+            setVisibility(INVISIBLE);
+            setOutlineProvider(null);   // translationZ only to stack the new photo over the old one: no shadow
+        }
+
+        @Override public boolean hasOverlappingRendering() {
+            return false;   // one picture: its opacity goes straight to it, with no extra layer
+        }
+
+        void poner(Bitmap b) {
+            bmp = b;
+            invalidate();
+        }
+
+        void entrar(long ms, Runnable hecho) {
+            setAlpha(0);
+            setScaleX(ACERCA);
+            setScaleY(ACERCA);
+            setVisibility(VISIBLE);
+            funde = ObjectAnimator.ofFloat(this, ALPHA, 0, 1).setDuration(ms);
+            funde.setInterpolator(FUNDE);
+            funde.addListener(new AnimatorListenerAdapter() {
+                private boolean cancelled;
+                @Override public void onAnimationCancel(Animator a) { cancelled = true; }
+                @Override public void onAnimationEnd(Animator a) { if (!cancelled) hecho.run(); }
+            });
+            acerca = ObjectAnimator.ofPropertyValuesHolder(this, PropertyValuesHolder.ofFloat(SCALE_X, ACERCA, 1),
+                    PropertyValuesHolder.ofFloat(SCALE_Y, ACERCA, 1)).setDuration(VIDA);
+            acerca.setInterpolator(DERIVA);
+            funde.start();
+            acerca.start();
+        }
+
+        /** Stops where it is (another app in front, or the TV off). */
+        void parar() {
+            if (funde != null) funde.end();
+            if (acerca != null) acerca.cancel();
+            funde = acerca = null;
+        }
+
+        void vaciar() {
+            parar();
+            setVisibility(INVISIBLE);
+            bmp = null;
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            if (bmp == null) return;
+            dst.set(0, 0, getWidth(), getHeight());
+            c.drawBitmap(bmp, null, dst, paint);
+        }
+    }
+
+    /**
+     * A line of text over the photos, right-aligned 100 px from the edge: who is in the photo and its date, like the back
+     * of a photo. Each comes and goes with its own opacity and a small rise, on its own layer (drawn once per text).
+     */
+    private final class Texto extends View {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        final Paint oro = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float size;
+        final boolean sombra;
+        boolean raya, centrado;
+        String texto = "";
+        private final List<Animator> corriendo = new ArrayList<>();
+
+        Texto(Context c, Typeface face, float size, int color, boolean sombra) {
+            super(c);
+            this.size = size;
+            this.sombra = sombra;
+            paint.setTypeface(face);
+            paint.setColor(color);
+            oro.setColor(0xcce8b86a);
+            setLayerType(LAYER_TYPE_HARDWARE, null);
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(MeasureSpec.getSize(w), Math.round(size * 1.6f * k + 40 * k));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            if (texto.isEmpty()) return;
+            paint.setTextSize(size * k);
+            if (sombra) paint.setShadowLayer(16 * k, 0, 2 * k, 0xbf000000);
+            else paint.setShadowLayer(10 * k, 0, 2 * k, 0x99000000);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float lh = centrado ? size * 1.25f * k : (raya ? size * 1.21f : size) * k;
+            float y = 20 * k + (lh - (fm.descent - fm.ascent)) / 2 - fm.ascent;
+            float w = paint.measureText(texto);
+            if (centrado) {
+                float x = getWidth() / 2f, pw = w + 64 * k, ph = 64 * k;
+                Paint fondo = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fondo.setColor(0xe61a1613);
+                RectF r = new RectF(x - pw / 2, 20 * k + lh / 2 - ph / 2, x + pw / 2, 20 * k + lh / 2 + ph / 2);
+                c.drawRoundRect(r, ph / 2, ph / 2, fondo);
+                paint.setShadowLayer(0, 0, 0, 0);
+                c.drawText(texto, x - w / 2, y, paint);
+                return;
+            }
+            float right = getWidth() - 100 * k;
+            c.drawText(texto, right - w, y, paint);
+            if (raya) {   // a short gold line before the date
+                float x = right - w - 14 * k - 44 * k, ly = y - 0.32f * size * k;
+                c.drawRect(x, ly - 0.75f * k, x + 44 * k, ly + 0.75f * k, oro);
+            }
+        }
+
+        private void cancelar() {
+            for (Animator a : corriendo) a.cancel();
+            corriendo.clear();
+            animate().cancel();
+        }
+
+        void esconder() {
+            cancelar();
+            setAlpha(0);
+        }
+
+        /** At power-on: only comes in. */
+        void entrar(String t, long delay) {
+            cancelar();
+            llegar(t, delay);
+        }
+
+        /** With each photo: the old one goes in 0.6 s, the new one rises when the photo is a third of the way in. */
+        void cambiar(String t, long delay) {
+            cancelar();
+            if (getAlpha() > 0.01f) {
+                ObjectAnimator sale = ObjectAnimator.ofPropertyValuesHolder(this, PropertyValuesHolder.ofFloat(ALPHA, getAlpha(), 0),
+                        PropertyValuesHolder.ofFloat(TRANSLATION_Y, getTranslationY(), -10 * k)).setDuration(600);
+                sale.setInterpolator(BAJA);
+                sale.start();
+                corriendo.add(sale);
+            }
+            llegar(t, delay);
+        }
+
+        private void llegar(String t, long delay) {
+            ValueAnimator llega = ValueAnimator.ofFloat(0, 1).setDuration(1200);
+            llega.setStartDelay(delay);
+            llega.setInterpolator(SUBE);
+            llega.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationStart(Animator a) {
+                    texto = t == null ? "" : t;
+                    invalidate();
+                }
+            });
+            llega.addUpdateListener(a -> {
+                float v = (float) a.getAnimatedValue();
+                setAlpha(v);
+                setTranslationY(14 * k * (1 - v));
+            });
+            llega.start();
+            corriendo.add(llega);
+        }
+
+        /** A short notice ("No encuentro la caja Claro…"): comes, stays 4 s, goes. */
+        void avisar(String t) {
+            cancelar();
+            texto = t;
+            invalidate();
+            setTranslationY(10 * k);
+            animate().alpha(1).translationY(0).setDuration(400).setInterpolator(SUBE).withEndAction(() ->
+                    animate().alpha(0).setStartDelay(4000).setDuration(600).setInterpolator(BAJA).start()).start();
+        }
+    }
+
+    // MARK: - the tiles and the rest of what's over the photos
+
+    private static final class Ficha {
+        final String label, sub, pkg;
+        final int kind;            // 0 app, 1 Claro (HDMI by CEC), 2 Más apps, 3 the microphone
+        final int[] fondo;         // one color, or the two of its gradient (170°)
+        Bitmap logo;
+        float logoH, logoW;        // the logo's size on a resting tile (one of the two; 0 = by the other)
+        String estado;             // a live sub line (Claro: "caja lista")
+        boolean verde = true;      // the sub line's dot
+
+        Ficha(int kind, String label, String sub, String pkg, int... fondo) {
+            this.kind = kind;
+            this.label = label;
+            this.sub = sub;
+            this.pkg = pkg;
+            this.fondo = fondo;
+        }
+    }
+
+    private static final class Tarjeta {
+        String titulo, detalle;
+        int color;
+        float progreso = -1;
+        Runnable abrir;
+    }
+
+    private final class Encima extends View {
+        private final List<Ficha> fichas = new ArrayList<>();
+        private volatile List<Tarjeta> tarjetas = new ArrayList<>();
+        private int fila, col;              // where the focus is: row 0 the tiles, 1 "Seguir viendo"
+        private float[] f = new float[0];   // how focused each tile is, 0..1
+        private float[] fs = new float[0];  // and each card
+        private float enFila = 1;           // 1: the focus is on the tiles (the "ESTÁS AQUÍ" pill shows)
+        private float[] f0, fs0;
+        private float enFila0;
+        private ValueAnimator mueve, prende;
+        private long prendeT = Long.MAX_VALUE / 4;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final Path rubrica = new Path(), trozo = new Path(), corazon = new Path(), mic = new Path();
+        private final PathMeasure medida;
+        private Bitmap sombra;
+        private int sombraS;
+        private Shader velo1, velo2, velo3;
+        private final Runnable minuto = new Runnable() {
+            @Override public void run() {
+                invalidate();
+                long now = System.currentTimeMillis();
+                postDelayed(this, 60_000 - now % 60_000 + 50);
+            }
+        };
+
+        Encima(Context c) {
+            super(c);
+            setLayerType(LAYER_TYPE_HARDWARE, null);
+            rubrica.moveTo(6, 22);
+            rubrica.cubicTo(60, 34, 120, 30, 170, 20);
+            rubrica.cubicTo(220, 10, 250, 6, 292, 14);   // the SVG's "S 250 6, 292 14": its first control mirrored
+            medida = new PathMeasure(rubrica, false);
+            // a heart, 46 wide, its tip at (23, 42)
+            corazon.moveTo(23, 42);
+            corazon.cubicTo(8, 30, 0, 21, 0, 12);
+            corazon.cubicTo(0, 5, 5.5f, 0, 12, 0);
+            corazon.cubicTo(17, 0, 21, 3, 23, 7.5f);
+            corazon.cubicTo(25, 3, 29, 0, 34, 0);
+            corazon.cubicTo(40.5f, 0, 46, 5, 46, 12);
+            corazon.cubicTo(46, 21, 38, 30, 23, 42);
+            corazon.close();
+            // the microphone, on a 24 x 34 grid
+            mic.addRoundRect(new RectF(6, 0, 18, 22), 6, 6, Path.Direction.CW);
+            mic.addRect(10.5f, 26, 13.5f, 32, Path.Direction.CW);
+            mic.addRoundRect(new RectF(6, 31, 18, 34), 1.5f, 1.5f, Path.Direction.CW);
+            armarFichas();
+        }
+
+        private void armarFichas() {
+            PackageManager pm = getContext().getPackageManager();
+            if (HomeApps.launchIntent(pm, CABLEGO) != null)
+                fichas.add(new Ficha(0, "CableGO", "en vivo", CABLEGO, 0xff2257d6, 0xff11308c));
+            fichas.add(new Ficha(1, "Claro TV", "caja lista", null, 0xffd1262d, 0xff8e1118));
+            if (HomeApps.launchIntent(pm, NETFLIX) != null) {
+                Ficha n = new Ficha(0, "Netflix", null, NETFLIX, 0xff141414);
+                n.logoH = 64;
+                fichas.add(n);
+            }
+            if (HomeApps.launchIntent(pm, YOUTUBE) != null) {
+                Ficha y = new Ficha(0, "YouTube", null, YOUTUBE, 0xff1a1a1a);
+                y.logoW = 150;
+                fichas.add(y);
+            }
+            Ficha mas = new Ficha(2, "Más apps", "todas", null, 0xff2a2420);
+            fichas.add(mas);
+            fichas.add(new Ficha(3, "Háblenle", "«pon la novela»", null, 0xff1a1613));
+            f = new float[fichas.size()];
+            f[0] = 1;
+        }
+
+        // ---- what changes outside: the Claro box, the cards, the weather
+
+        private final HomeData.Listener clima = () -> post(this::invalidate);
+
+        void leer() {
+            removeCallbacks(minuto);
+            post(minuto);
+            HomeData data = HomeData.get(getContext());
+            data.addListener(clima);
+            data.refreshIfStale();
+            for (Ficha x : fichas) if (x.pkg != null && x.label != null && x.logo == null && (x.logoH > 0 || x.logoW > 0)) {
+                IO.execute(() -> {
+                    Bitmap logo = null;
+                    try {
+                        logo = HomeApps.shelfLogoFor(getContext(), x.pkg);
+                    } catch (RuntimeException e) {
+                        AppLog.w("papas: logo " + x.pkg + " " + e);
+                    }
+                    Bitmap l = logo;
+                    main.post(() -> {
+                        x.logo = l;
+                        invalidate();
+                    });
+                });
+            }
+            IO.execute(() -> {
+                Claro claro = buscarClaro();
+                List<Tarjeta> nuevas = armarTarjetas(claro);
+                main.post(() -> {
+                    for (Ficha x : fichas) if (x.kind == 1) {
+                        x.estado = claro == null ? "buscar caja" : claro.item.connected ? "caja lista" : "HDMI " + claro.item.number;
+                        x.verde = claro != null && claro.item.connected;
+                    }
+                    tarjetas = nuevas;
+                    fs = Arrays2.resize(fs, nuevas.size());
+                    if (fila == 1 && col >= nuevas.size()) enfocar(0, 0, false);
+                    invalidate();
+                });
+            });
+        }
+
+        void parar() {
+            removeCallbacks(minuto);
+            HomeData.get(getContext()).removeListener(clima);
+            if (mueve != null) mueve.end();
+            if (prende != null) prende.end();
+        }
+
+        /** Power-on: what's over the photos appears a little after the first photo; the signature writes itself. */
+        void prender() {
+            if (prende != null) prende.cancel();
+            prendeT = 0;
+            prende = ValueAnimator.ofFloat(0, 4000).setDuration(4000);
+            prende.setInterpolator(null);
+            prende.addUpdateListener(a -> {
+                prendeT = (long) (float) a.getAnimatedValue();
+                invalidate();
+            });
+            prende.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator a) {
+                    prendeT = Long.MAX_VALUE / 4;
+                    invalidate();
+                }
+            });
+            prende.start();
+        }
+
+        void enfocar(int fila, int col, boolean animado) {
+            if (fila == 0) ultimaFicha = col;
+            this.fila = fila;
+            this.col = col;
+            if (mueve != null) mueve.cancel();
+            f0 = f.clone();
+            fs0 = fs.clone();
+            enFila0 = enFila;
+            if (!animado) {
+                aplicar(1);
+                invalidate();
+                return;
+            }
+            mueve = ValueAnimator.ofFloat(0, 1).setDuration(300);
+            mueve.setInterpolator(FOCO);
+            mueve.addUpdateListener(a -> {
+                aplicar((float) a.getAnimatedValue());
+                invalidate();
+            });
+            mueve.start();
+        }
+
+        private void aplicar(float v) {
+            for (int i = 0; i < f.length; i++) {
+                // on the cards row, the last tile stays big (nothing jumps), only its ring goes
+                float target = (fila == 0 ? col : ultimaFicha) == i ? 1 : 0;
+                f[i] = f0[i] + (target - f0[i]) * v;
+            }
+            for (int i = 0; i < fs.length; i++) {
+                float target = fila == 1 && col == i ? 1 : 0;
+                fs[i] = (i < fs0.length ? fs0[i] : 0) + (target - (i < fs0.length ? fs0[i] : 0)) * v;
+            }
+            float target = fila == 0 ? 1 : 0;
+            enFila = enFila0 + (target - enFila0) * v;
+        }
+
+        private int ultimaFicha;
+
+        boolean onKey(KeyEvent e) {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) {
+                int code = e.getKeyCode();
+                return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_BACK;
+            }
+            switch (e.getKeyCode()) {
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    if (col > 0) enfocar(fila, col - 1, true);
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    if (col < (fila == 0 ? fichas.size() : tarjetas.size()) - 1) enfocar(fila, col + 1, true);
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (fila == 0 && !tarjetas.isEmpty()) {
+                        ultimaFicha = col;
+                        enfocar(1, cercana(), true);
+                    }
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (fila == 1) enfocar(0, ultimaFicha, true);
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (e.getRepeatCount() == 0) abrir();
+                    return true;
+                case KeyEvent.KEYCODE_BACK:
+                    return true;   // on the home screen Back does nothing: nobody gets lost
+                default:
+                    return false;
+            }
+        }
+
+        /** The card under the focused tile. */
+        private int cercana() {
+            float cx = 0, x = 100;
+            for (int i = 0; i < fichas.size(); i++) {
+                float w = 226 + 194 * f[i];
+                if (i == col) cx = x + w / 2;
+                x += w + 22;
+            }
+            int best = 0;
+            for (int i = 0; i < tarjetas.size(); i++) {
+                float c = 100 + i * (412 + 22) + 206;
+                if (Math.abs(c - cx) < Math.abs(100 + best * 434 + 206 - cx)) best = i;
+            }
+            return best;
+        }
+
+        private void abrir() {
+            if (fila == 1) {
+                if (col < tarjetas.size() && tarjetas.get(col).abrir != null) tarjetas.get(col).abrir.run();
+                return;
+            }
+            Ficha x = fichas.get(col);
+            switch (x.kind) {
+                case 0: abrirApp(x.pkg); break;
+                case 1: abrirClaro(); break;
+                case 2: todas.abrir(); break;
+                default: hablar(); break;
+            }
+        }
+
+        // ---- drawing
+
+        @Override protected void onDraw(Canvas c) {
+            float W = getWidth(), H = getHeight();
+            if (W == 0) return;
+            velo(c, W, H);
+            long t = prendeT;
+            float ve = FUNDE.getInterpolation(cl((t - 500) / 1400f));
+            int capa = ve < 1 ? c.saveLayerAlpha(0, 0, W, H, Math.round(255 * ve)) : -1;
+            c.save();
+            c.scale(k, k);
+            saludo(c, t);
+            reloj(c);
+            repisa(c);
+            seguirViendo(c);
+            c.restore();
+            if (capa >= 0) c.restoreToCount(capa);
+        }
+
+        /** Dark at the top and at the bottom, where the words go; the photo in the middle; warm corners like an old photo. */
+        private void velo(Canvas c, float W, float H) {
+            if (velo1 == null) {
+                int ink = 0x0b0908;
+                velo1 = new LinearGradient(0, 0, 0, H,
+                        new int[] {a(ink, .80f), a(ink, .32f), a(ink, .10f), a(ink, .55f), a(ink, .93f), a(ink, 1)},
+                        new float[] {0, .22f, .38f, .52f, .64f, .80f}, Shader.TileMode.CLAMP);
+                velo2 = new LinearGradient(0, 0, W, 0, new int[] {a(ink, .55f), a(ink, 0)}, new float[] {0, .45f}, Shader.TileMode.CLAMP);
+                // radial-gradient(120% 90% at 55% 35%, transparent 55%, rgba(30,14,6,.55) 100%): an ellipse 1.2 W x 0.9 H
+                RadialGradient v = new RadialGradient(0, 0, 1.2f * W, new int[] {a(0x1e0e06, 0), a(0x1e0e06, 0), a(0x1e0e06, .55f)},
+                        new float[] {0, .55f, 1}, Shader.TileMode.CLAMP);
+                Matrix m = new Matrix();
+                m.setScale(1, 0.9f * H / (1.2f * W));
+                m.postTranslate(.55f * W, .35f * H);
+                v.setLocalMatrix(m);
+                velo3 = v;
+            }
+            q.setShader(velo1);
+            c.drawRect(0, 0, W, H, q);
+            q.setShader(velo2);
+            c.drawRect(0, 0, W, H, q);
+            q.setShader(velo3);
+            c.drawRect(0, 0, W, H, q);
+            q.setShader(null);
+        }
+
+        private void saludo(Canvas c, long t) {
+            int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            String hola = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + ",";
+            texto(c, hola, Letras.corm(500, true), 58, 0xffefe2cf, 100, 52, 58, false);
+            p.setShadowLayer(40, 0, 6, 0x73000000);
+            float fin = texto(c, Config.PAPAS_NAME, Letras.corm(700, false), 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
+            p.setShadowLayer(0, 0, 0, 0);
+            // the gold heart, still (B), its bottom at the middle of the name's capitals
+            float base = baseline(112, 168 * .82f);
+            c.save();
+            c.translate(100 + fin + 18, base - 84 * .55f - 42);
+            q.setColor(0xffe8b86a);
+            c.drawPath(corazon, q);
+            c.restore();
+            // "con cariño, Tony" writes itself, left to right, and a hand-drawn flourish appears under it
+            float e = SUBE.getInterpolation(cl((t - 900) / 2200f));
+            float esc = -8 + e * 112;   // % of the text's width: up to here it's written, with a 6 % soft edge
+            p.setTypeface(Letras.corm(500, true));
+            p.setTextSize(34);
+            float w = p.measureText(Config.PAPAS_SIGN);
+            float x0 = 106, top = 265.8f, b = baseline(top, 34 * 1.21f);
+            if (esc >= 106) p.setShader(null);
+            else {
+                float edge = x0 + w * esc / 100;
+                p.setShader(new LinearGradient(edge, 0, edge + w * .06f, 0, 0xffcbb79c, 0x00cbb79c, Shader.TileMode.CLAMP));
+            }
+            p.setColor(0xffcbb79c);
+            c.drawText(Config.PAPAS_SIGN, x0, b, p);
+            p.setShader(null);
+            float rub = FUNDE.getInterpolation(cl((t - 2600) / 1300f));
+            if (rub > 0) {
+                q.setStyle(Paint.Style.STROKE);
+                q.setStrokeWidth(2.2f);
+                q.setStrokeCap(Paint.Cap.ROUND);
+                q.setColor(0xd9e8b86a);
+                trozo.reset();
+                medida.getSegment(0, medida.getLength() * rub, trozo, true);
+                c.save();
+                c.translate(104, top + 40);
+                c.drawPath(trozo, q);
+                c.restore();
+                q.setStyle(Paint.Style.FILL);
+            }
+        }
+
+        private void reloj(Canvas c) {
+            Calendar now = Calendar.getInstance();
+            int h12 = now.get(Calendar.HOUR) == 0 ? 12 : now.get(Calendar.HOUR);
+            String hora = h12 + ":" + String.format(Locale.US, "%02d", now.get(Calendar.MINUTE));
+            String ampm = now.get(Calendar.AM_PM) == Calendar.AM ? "am" : "pm";
+            float right = 1820, top = 58, lh = 136 * .82f;
+            p.setTypeface(Letras.corm(500, true));
+            p.setTextSize(44);
+            float wa = p.measureText(ampm);
+            p.setTypeface(Letras.corm(600, false));
+            p.setTextSize(136);
+            float wh = p.measureText(hora);
+            float b = baseline(top, lh);
+            p.setColor(0xfffff6ea);
+            c.drawText(hora, right - wa - 8 - wh, b, p);
+            p.setTypeface(Letras.corm(500, true));
+            p.setTextSize(44);
+            p.setColor(0xffd9c7ae);
+            c.drawText(ampm, right - wa, b, p);
+            // the date, and the weather
+            String[] dias = {"Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"};
+            String[] meses = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+            String fecha = dias[now.get(Calendar.DAY_OF_WEEK) - 1] + " " + now.get(Calendar.DAY_OF_MONTH) + " de " + meses[now.get(Calendar.MONTH)];
+            float dTop = top + lh + 16;
+            texto(c, fecha, Letras.lex(400), 29, 0xffe3d4be, right, dTop, 29 * 1.25f, true);
+            HomeData.Weather wx = HomeData.get(getContext()).weather;
+            if (wx != null && !Double.isNaN(wx.temp)) {
+                String clima = Math.round(wx.temp) + "° · " + (Config.CITY.isEmpty() ? "" : Config.CITY);
+                float wTop = dTop + 29 * 1.25f + 8;
+                float tw = texto(c, clima, Letras.lex(400), 29, 0xffe3d4be, right, wTop, 29 * 1.25f, true);
+                String sym = Symbols.weather(wx.code, wx.isDay);
+                float size = Symbols.pointSizeForHeight(getContext(), sym, 32);
+                Symbols.draw(getContext(), c, sym, right - tw - 10 - 17, wTop + 29 * 1.25f / 2, size, 0xffe3d4be);
+            }
+        }
+
+        private void repisa(Canvas c) {
+            float x = 100, mid = 612 + 120;
+            float aquiX = 0, aquiB = 0;
+            for (int i = 0; i < fichas.size(); i++) {
+                float v = f[i];
+                float w = 226 + 194 * v, h = 146 + 94 * v;
+                r.set(x, mid - h / 2, x + w, mid + h / 2);
+                float aro = fila == 0 ? v : v * enFila;
+                ficha(c, fichas.get(i), r, v, aro);
+                aquiX += (x + w / 2) * v;
+                aquiB += r.bottom * v;
+                x += w + 22;
+            }
+            if (enFila > 0.01f) aqui(c, aquiX, aquiB - 20, enFila);
+        }
+
+        private void ficha(Canvas c, Ficha x, RectF r, float v, float aro) {
+            float rad = 22 + 10 * v;
+            sombra(c, r, rad, 14 + 16 * v, 30 + 30 * v, .5f + .2f * v);
+            if (aro > 0) {   // the focus: a white ring and a soft halo
+                q.setStyle(Paint.Style.STROKE);
+                q.setColor(a(0xffffff, .18f * aro));
+                q.setStrokeWidth(8);
+                RectF o = new RectF(r.left - 11, r.top - 11, r.right + 11, r.bottom + 11);
+                c.drawRoundRect(o, rad + 11, rad + 11, q);
+                q.setColor(a(0xffffff, aro));
+                q.setStrokeWidth(7);
+                o.set(r.left - 3.5f, r.top - 3.5f, r.right + 3.5f, r.bottom + 3.5f);
+                c.drawRoundRect(o, rad + 3.5f, rad + 3.5f, q);
+                q.setStyle(Paint.Style.FILL);
+            }
+            q.setColor(a(0xffffff, .14f + .06f * v));   // the thin light on the top edge
+            c.drawRoundRect(r, rad, rad, q);
+            RectF body = new RectF(r.left, r.top + 1, r.right, r.bottom);
+            if (x.fondo.length > 1) {   // 170°: from the top, a little to the right
+                double ang = Math.toRadians(170 - 90);
+                float cx = r.centerX(), cy = r.centerY();
+                float len = (float) (Math.abs(r.width() * Math.cos(ang)) + Math.abs(r.height() * Math.sin(ang))) / 2;
+                float dx = (float) Math.cos(ang) * len, dy = (float) Math.sin(ang) * len;
+                q.setShader(new LinearGradient(cx - dx, cy - dy, cx + dx, cy + dy, x.fondo[0], x.fondo[1], Shader.TileMode.CLAMP));
+            } else q.setColor(x.fondo[0]);
+            c.drawRoundRect(body, rad, rad, q);
+            q.setShader(null);
+            if (x.kind == 3) {   // the microphone: a gold edge and its icon
+                q.setStyle(Paint.Style.STROKE);
+                q.setStrokeWidth(2);
+                q.setColor(0x8ce8b86a);
+                RectF o = new RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
+                c.drawRoundRect(o, rad - 1, rad - 1, q);
+                q.setStyle(Paint.Style.FILL);
+                float s = 1.25f * (1 + .4f * v);
+                c.save();
+                c.translate(r.right - (22 + 8 * v) - 24 * s, r.top + 20 + 10 * v);
+                c.scale(s, s);
+                q.setColor(0xffe8b86a);
+                c.drawPath(mic, q);
+                q.setStyle(Paint.Style.STROKE);
+                q.setStrokeWidth(3);
+                c.drawArc(new RectF(2, 6, 22, 26), 0, 180, false, q);
+                q.setStyle(Paint.Style.FILL);
+                c.restore();
+            }
+            if (x.logo != null && (x.logoH > 0 || x.logoW > 0)) {
+                float lw, lh;
+                float scale = r.height() / 146f;
+                if (x.logoH > 0) { lh = x.logoH * scale; lw = lh * x.logo.getWidth() / x.logo.getHeight(); }
+                else { lw = x.logoW * scale; lh = lw * x.logo.getHeight() / x.logo.getWidth(); }
+                RectF d = new RectF(r.centerX() - lw / 2, r.centerY() - lh / 2, r.centerX() + lw / 2, r.centerY() + lh / 2);
+                c.drawBitmap(x.logo, null, d, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+            } else if (x.label != null) {   // a logo not lifted yet: its name
+                float pad = 24 + 14 * v, bottom = r.bottom - (22 + 12 * v);
+                float ns = 40 + 48 * v, ss = 18 + 6 * v;
+                boolean mic = x.kind == 3;
+                String sub = x.estado != null ? x.estado : x.sub;
+                float subLh = (mic ? ss * 1.21f : ss * 1.25f);
+                float subTop = bottom - subLh;
+                float nBottom = subTop - (9 + 5 * v), nTop = nBottom - ns * .9f;
+                texto(c, x.label, Letras.corm(700, false), ns, 0xffffffff, r.left + pad, nTop, ns * .9f, false);
+                if (sub != null) {
+                    float sx = r.left + pad;
+                    if (!mic) {
+                        float dot = 9 + 3 * v, cy = subTop + subLh / 2;
+                        int col = v > .5f ? 0xffff4b43 : x.verde && x.kind != 2 ? 0xff5be38f : 0xffa8998a;
+                        if (v > 0) {
+                            q.setColor(a(0xff4b43, .25f * v));
+                            c.drawCircle(sx + dot / 2, cy, dot / 2 + 5 * v, q);
+                        }
+                        q.setColor(col);
+                        c.drawCircle(sx + dot / 2, cy, dot / 2, q);
+                        sx += dot + 8;
+                    }
+                    texto(c, sub, mic ? Letras.corm(500, true) : Letras.lex(400), ss, mic ? 0xffe8b86a : 0xc7ffffff, sx, subTop, subLh, false);
+                }
+            }
+            if (v < 1) {   // tiles without the focus a little darker (brightness .82)
+                q.setColor(a(0, .18f * (1 - v)));
+                c.drawRoundRect(r, rad, rad, q);
+            }
+        }
+
+        /** "▲ ESTÁS AQUÍ", centered under the focused tile. */
+        private void aqui(Canvas c, float cx, float top, float alpha) {
+            p.setTypeface(Letras.nunito());
+            p.setTextSize(30);
+            p.setLetterSpacing(.14f);
+            String s = "ESTÁS AQUÍ";
+            float tw = p.measureText(s) - .14f * 30;   // CSS leaves the last letter's spacing out of the line
+            float w = 24 + 24 + 14 + tw + 30, h = 30 + 26;
+            RectF pill = new RectF(cx - w / 2, top, cx + w / 2, top + h);
+            sombra(c, pill, h / 2, 10, 26, .45f * alpha);
+            q.setColor(a(0xffffff, alpha));
+            c.drawRoundRect(pill, h / 2, h / 2, q);
+            q.setColor(a(0x140c08, alpha));
+            Path tri = new Path();
+            float tx = pill.left + 24, ty = pill.centerY();
+            tri.moveTo(tx, ty + 8.5f);
+            tri.lineTo(tx + 24, ty + 8.5f);
+            tri.lineTo(tx + 12, ty - 8.5f);
+            tri.close();
+            c.drawPath(tri, q);
+            p.setColor(a(0x140c08, alpha));
+            Paint.FontMetrics fm = p.getFontMetrics();
+            c.drawText(s, tx + 24 + 14, ty - (fm.ascent + fm.descent) / 2, p);
+            p.setLetterSpacing(0);
+        }
+
+        private void seguirViendo(Canvas c) {
+            List<Tarjeta> list = tarjetas;
+            if (list.isEmpty()) return;
+            float x = texto(c, "Seguir viendo", Letras.lex(600), 28, 0xfff7efe4, 100, 898, 35, false);
+            texto(c, "donde se quedaron", Letras.lex(400), 22, 0xff9d8e7c, 100 + x + 14, 898 + 4.5f, 28, false);
+            for (int i = 0; i < list.size() && i < 4; i++) {
+                Tarjeta t = list.get(i);
+                float v = i < fs.length ? fs[i] : 0;
+                float left = 100 + i * (412 + 22);
+                r.set(left, 940, left + 412, 1052);
+                if (v > 0) {
+                    q.setStyle(Paint.Style.STROKE);
+                    q.setStrokeWidth(5);
+                    q.setColor(a(0xffffff, v));
+                    RectF o = new RectF(r.left - 2.5f, r.top - 2.5f, r.right + 2.5f, r.bottom + 2.5f);
+                    c.drawRoundRect(o, 22.5f, 22.5f, q);
+                    q.setStyle(Paint.Style.FILL);
+                }
+                q.setColor(v > 0 ? mezcla(0xff1a1613, 0xff2a241f, v) : 0xff1a1613);
+                c.drawRoundRect(r, 20, 20, q);
+                c.save();
+                Path clip = new Path();
+                clip.addRoundRect(r, 20, 20, Path.Direction.CW);
+                c.clipPath(clip);
+                q.setColor(t.color);
+                c.drawRect(r.left, r.top, r.left + 8, r.bottom, q);
+                c.restore();
+                q.setStyle(Paint.Style.STROKE);
+                q.setStrokeWidth(1.5f);
+                q.setColor(0x14fff0dc);
+                RectF o = new RectF(r.left + .75f, r.top + .75f, r.right - .75f, r.bottom - .75f);
+                c.drawRoundRect(o, 19.25f, 19.25f, q);
+                q.setStyle(Paint.Style.FILL);
+                // title and detail, centered in the card (6 px higher, as in the mock-up)
+                float tl = 36, dl = 19 * 1.25f, total = tl + 6 + dl, top = r.centerY() - 3 - total / 2;
+                c.save();
+                c.clipRect(r.left, r.top, r.right - 24, r.bottom);
+                texto(c, t.titulo, Letras.corm(700, false), 36, 0xfff7efe4, left + 32, top, tl, false);
+                texto(c, t.detalle, Letras.lex(400), 19, 0xffa8998a, left + 32, top + tl + 6, dl, false);
+                c.restore();
+                if (t.progreso >= 0) {
+                    RectF bar = new RectF(left + 32, 1052 - 16 - 5, left + 412 - 24, 1052 - 16);
+                    q.setColor(0x1affffff);
+                    c.drawRoundRect(bar, 3, 3, q);
+                    bar.right = bar.left + bar.width() * t.progreso;
+                    q.setColor(0xffe5483b);
+                    c.drawRoundRect(bar, 3, 3, q);
+                }
+            }
+        }
+
+        // ---- small helpers
+
+        /** Draws a line of text in a CSS-like box (top, line height); returns its width. */
+        private float texto(Canvas c, String s, Typeface face, float size, int color, float x, float top, float lh, boolean right) {
+            p.setTypeface(face);
+            p.setTextSize(size);
+            p.setColor(color);
+            float w = p.measureText(s);
+            c.drawText(s, right ? x - w : x, baseline(top, lh), p);
+            return w;
+        }
+
+        private float baseline(float top, float lh) {
+            Paint.FontMetrics fm = p.getFontMetrics();
+            return top + (lh - (fm.descent - fm.ascent)) / 2 - fm.ascent;
+        }
+
+        /**
+         * A soft shadow under a rounded box, from one blurred square drawn once and stretched in nine pieces (a blur
+         * filter in every frame is what made the LG stutter).
+         */
+        private void sombra(Canvas c, RectF box, float rad, float dy, float blur, float alpha) {
+            if (sombra == null) {
+                int s = 64;
+                sombraS = s;
+                sombra = Bitmap.createBitmap(4 * s, 4 * s, Bitmap.Config.ALPHA_8);
+                Canvas b = new Canvas(sombra);
+                Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                sp.setMaskFilter(new BlurMaskFilter(s * .85f, BlurMaskFilter.Blur.NORMAL));
+                b.drawRoundRect(new RectF(s, s, 3 * s, 3 * s), s * .45f, s * .45f, sp);
+            }
+            int s = sombraS;
+            float m = blur;   // how far the shadow spreads outside the box
+            RectF d = new RectF(box.left - m, box.top - m + dy, box.right + m, box.bottom + m + dy);
+            float e = Math.min(2 * m, Math.min(d.width(), d.height()) / 2);   // corner size on screen
+            Paint sp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            sp.setColor(a(0, alpha));
+            int[] xs = {0, 2 * s, 2 * s + 1, 4 * s};
+            float[] dx = {d.left, d.left + e, d.right - e, d.right};
+            float[] dyy = {d.top, d.top + e, d.bottom - e, d.bottom};
+            Rect src = new Rect();
+            RectF dst = new RectF();
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+                src.set(xs[i], xs[j], xs[i + 1], xs[j + 1]);
+                dst.set(dx[i], dyy[j], dx[i + 1], dyy[j + 1]);
+                if (dst.width() > 0 && dst.height() > 0) c.drawBitmap(sombra, src, dst, sp);
+            }
+        }
+    }
+
+    private static float cl(float v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+
+    private static int a(int rgb, float alpha) {
+        return (Math.round(cl(alpha) * 255) << 24) | (rgb & 0xffffff);
+    }
+
+    private static int mezcla(int x, int y, float v) {
+        int r = Math.round(Color.red(x) + (Color.red(y) - Color.red(x)) * v);
+        int g = Math.round(Color.green(x) + (Color.green(y) - Color.green(x)) * v);
+        int b = Math.round(Color.blue(x) + (Color.blue(y) - Color.blue(x)) * v);
+        return Color.rgb(r, g, b);
+    }
+
+    private static final class Arrays2 {
+        static float[] resize(float[] a, int n) {
+            float[] out = new float[n];
+            System.arraycopy(a, 0, out, 0, Math.min(a.length, n));
+            return out;
+        }
+    }
+
+    // MARK: - opening things
+
+    private void abrirApp(String pkg) {
+        HomeApps.Item it = new HomeApps.Item();
+        it.kind = HomeApps.APP;
+        it.pkg = pkg;
+        if (!HomeApps.open(activity, it, null)) aviso.avisar("No se pudo abrir");
+        else Recent.note(activity, pkg);
+    }
+
+    private static final class Claro {
+        final HomeApps.Item item;
+
+        Claro(HomeApps.Item item) {
+            this.item = item;
+        }
+    }
+
+    /**
+     * The Claro box, wherever it is plugged in (the HDMI ports change): 1) the input whose HDMI-CEC name says "Claro";
+     * 2) with the box off, the last port it was seen on; 3) none.
+     */
+    private Claro buscarClaro() {
+        List<HomeApps.Item> inputs;
+        try {
+            inputs = HomeApps.allInputs(getContext());
+        } catch (RuntimeException e) {
+            return null;
+        }
+        for (HomeApps.Item it : inputs) {
+            if (it.kind == HomeApps.INPUT && it.label != null && it.label.toLowerCase(Locale.ROOT).contains("claro")) {
+                prefs.edit().putString("claro", it.inputId).apply();
+                return new Claro(it);
+            }
+        }
+        String id = prefs.getString("claro", "");
+        for (HomeApps.Item it : inputs) if (it.kind == HomeApps.INPUT && id.equals(it.inputId)) return new Claro(it);
+        return null;
+    }
+
+    private void abrirClaro() {
+        IO.execute(() -> {
+            Claro claro = buscarClaro();
+            main.post(() -> {
+                if (claro == null) aviso.avisar("No encuentro la caja Claro. ¿Está prendida?");
+                else if (!HomeApps.open(activity, claro.item, null)) aviso.avisar("No se pudo abrir la caja Claro");
+            });
+        });
+    }
+
+    private void hablar() {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            aviso.avisar("El micrófono no está listo");
+        }
+    }
+
+    /** "Seguir viendo": their show where they left it (Android TV's Watch Next), the cable, and the boxes on HDMI. */
+    private List<Tarjeta> armarTarjetas(Claro claro) {
+        List<Tarjeta> out = new ArrayList<>();
+        Context c = getContext();
+        try {
+            if (WatchNext.allowed(c)) {
+                for (WatchNext.Item it : WatchNext.load(c)) {
+                    if (out.size() >= 2) break;
+                    Tarjeta t = new Tarjeta();
+                    t.titulo = it.title;
+                    String app = it.app != null ? it.app : "";
+                    t.detalle = it.episode != null && !it.episode.isEmpty() ? app + " · " + it.episode : app;
+                    t.color = NETFLIX.equals(it.pkg) ? 0xffe5483b : YOUTUBE.equals(it.pkg) ? 0xffff3b30 : 0xffe8b86a;
+                    t.progreso = it.progress();
+                    t.abrir = () -> abrirSeguir(it);
+                    out.add(t);
+                }
+            }
+        } catch (RuntimeException e) {
+            AppLog.w("papas: watch next " + e);
+        }
+        if (HomeApps.launchIntent(c.getPackageManager(), CABLEGO) != null) {
+            Tarjeta t = new Tarjeta();
+            t.titulo = "El último canal";
+            t.detalle = "CableGO · en vivo";
+            t.color = 0xff2f6bf0;
+            t.abrir = () -> abrirApp(CABLEGO);
+            out.add(t);
+        }
+        if (claro != null) {
+            Tarjeta t = new Tarjeta();
+            t.titulo = "Caja Claro";
+            t.detalle = "HDMI " + claro.item.number + (claro.item.connected ? " · encendida" : " · apagada");
+            t.color = 0xffd1262d;
+            t.abrir = this::abrirClaro;
+            out.add(t);
+        }
+        // other boxes on HDMI that are on (the WIN box, for films)
+        try {
+            for (HomeApps.Item it : HomeApps.allInputs(c)) {
+                if (out.size() >= 4) break;
+                if (it.kind != HomeApps.INPUT || !it.connected || claro != null && it.inputId.equals(claro.item.inputId)) continue;
+                String l = it.label == null ? "" : it.label;
+                boolean win = l.toLowerCase(Locale.ROOT).matches(".*(win|vicnenis|zte).*");
+                Tarjeta t = new Tarjeta();
+                t.titulo = win ? "Caja WIN" : l;
+                t.detalle = (win ? "Películas · " : "") + "HDMI " + it.number;
+                t.color = 0xff8a6cf0;
+                t.abrir = () -> {
+                    if (!HomeApps.open(activity, it, null)) aviso.avisar("No se pudo abrir " + t.titulo);
+                };
+                out.add(t);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return out;
+    }
+
+    private void abrirSeguir(WatchNext.Item it) {
+        Intent link = it.intent == null ? null : HomeView.linkIntent(it.intent, it.pkg);
+        if (link != null && link.resolveActivity(activity.getPackageManager()) != null) {
+            try {
+                activity.startActivity(link.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (RuntimeException e) {
+                AppLog.w("papas: seguir " + e.getMessage());
+            }
+        }
+        abrirApp(it.pkg);
+    }
+
+    // MARK: - keys
+
+    boolean onKey(KeyEvent e) {
+        if (todas.getVisibility() == VISIBLE) return todas.onKey(e);
+        return encima.onKey(e);
+    }
+
+    // MARK: - All the apps ("Más apps")
+
+    private final class Todas extends View {
+        private final List<String[]> apps = new ArrayList<>();
+        private final Map<String, Drawable> arte = new HashMap<>();
+        private int foco;
+        private float scroll, scrollTo;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final RectF r = new RectF();
+        private static final int COLS = 5;
+        private static final float CW = 300, CH = 169, GAP = 34, LEFT = 100, TOP = 230;
+        private ValueAnimator anda;
+
+        Todas(Context c) {
+            super(c);
+            setLayerType(LAYER_TYPE_HARDWARE, null);
+        }
+
+        void abrir() {
+            apps.clear();
+            for (String[] a : HomeApps.launchable(getContext())) {
+                if (HomeMode.PKG.equals(a[0]) || HomeApps.isHidden(a[0])) continue;
+                apps.add(a);
+            }
+            Collections.sort(apps, (x, y) -> x[1].compareToIgnoreCase(y[1]));
+            foco = 0;
+            scroll = scrollTo = 0;
+            setAlpha(0);
+            setScaleX(.98f);
+            setScaleY(.98f);
+            setVisibility(VISIBLE);
+            animate().alpha(1).scaleX(1).scaleY(1).setDuration(320).setInterpolator(SUBE).withEndAction(null).start();
+            invalidate();
+        }
+
+        void cerrar(boolean animado) {
+            if (getVisibility() != VISIBLE) return;
+            if (!animado) {
+                animate().cancel();
+                setVisibility(INVISIBLE);
+                arte.clear();
+                return;
+            }
+            animate().alpha(0).scaleX(.98f).scaleY(.98f).setDuration(260).setInterpolator(BAJA).withEndAction(() -> {
+                setVisibility(INVISIBLE);
+                arte.clear();
+            }).start();
+        }
+
+        boolean onKey(KeyEvent e) {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            int n = apps.size();
+            switch (e.getKeyCode()) {
+                case KeyEvent.KEYCODE_BACK: cerrar(true); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT: if (foco % COLS > 0) mover(foco - 1); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: if (foco % COLS < COLS - 1 && foco + 1 < n) mover(foco + 1); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: if (foco >= COLS) mover(foco - COLS); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: if (foco + COLS < n) mover(foco + COLS); else if (foco / COLS < (n - 1) / COLS) mover(n - 1); return true;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (e.getRepeatCount() == 0 && foco < n) {
+                        abrirApp(apps.get(foco)[0]);
+                        cerrar(false);
+                    }
+                    return true;
+                default: return false;
+            }
+        }
+
+        private void mover(int i) {
+            foco = i;
+            float rowTop = TOP + (i / COLS) * (CH + 58 + GAP);
+            float target = scrollTo;
+            if (rowTop - target > 1080 - CH - 120) target = rowTop - (1080 - CH - 120);
+            if (rowTop - target < TOP) target = rowTop - TOP;
+            if (target != scrollTo) {
+                scrollTo = target;
+                if (anda != null) anda.cancel();
+                anda = ValueAnimator.ofFloat(scroll, target).setDuration(320);
+                anda.setInterpolator(FOCO);
+                anda.addUpdateListener(a -> {
+                    scroll = (float) a.getAnimatedValue();
+                    invalidate();
+                });
+                anda.start();
+            }
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            c.drawColor(0xf00b0908);
+            c.save();
+            c.scale(k, k);
+            p.setTypeface(Letras.corm(700, false));
+            p.setTextSize(84);
+            p.setColor(0xfffff3e0);
+            c.drawText("Todas las apps", LEFT, 150, p);
+            c.clipRect(0, TOP - 40, 1920, 1080);
+            c.translate(0, -scroll);
+            PackageManager pm = getContext().getPackageManager();
+            for (int i = 0; i < apps.size(); i++) {
+                float x = LEFT + (i % COLS) * (CW + GAP + 10), y = TOP + (i / COLS) * (CH + 58 + GAP);
+                if (y - scroll > 1080 || y + CH + 58 - scroll < TOP - 40) continue;
+                r.set(x, y, x + CW, y + CH);
+                boolean f = i == foco;
+                if (f) {
+                    Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    ring.setStyle(Paint.Style.STROKE);
+                    ring.setStrokeWidth(6);
+                    ring.setColor(0xffffffff);
+                    c.drawRoundRect(new RectF(r.left - 3, r.top - 3, r.right + 3, r.bottom + 3), 21, 21, ring);
+                }
+                Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                bg.setColor(0xff1a1613);
+                c.drawRoundRect(r, 18, 18, bg);
+                String pkg = apps.get(i)[0];
+                Drawable d = arte.get(pkg);
+                if (d == null && !arte.containsKey(pkg)) {
+                    try {
+                        d = pm.getApplicationBanner(pkg);
+                        if (d == null) d = pm.getApplicationIcon(pkg);
+                    } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+                    }
+                    arte.put(pkg, d);
+                }
+                if (d != null) {
+                    c.save();
+                    Path clip = new Path();
+                    clip.addRoundRect(r, 18, 18, Path.Direction.CW);
+                    c.clipPath(clip);
+                    boolean banner = d.getIntrinsicWidth() > d.getIntrinsicHeight() * 1.3f;
+                    if (banner) d.setBounds(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
+                    else {
+                        int s = 110;
+                        d.setBounds(Math.round(r.centerX() - s / 2f), Math.round(r.centerY() - s / 2f), Math.round(r.centerX() + s / 2f), Math.round(r.centerY() + s / 2f));
+                    }
+                    d.draw(c);
+                    c.restore();
+                }
+                if (!f) {
+                    bg.setColor(0x2e000000);
+                    c.drawRoundRect(r, 18, 18, bg);
+                }
+                p.setTypeface(f ? Letras.lex(600) : Letras.lex(400));
+                p.setTextSize(24);
+                p.setColor(f ? 0xfffff3e0 : 0xffa8998a);
+                String label = apps.get(i)[1];
+                while (p.measureText(label) > CW && label.length() > 3) label = label.substring(0, label.length() - 2) + "…";
+                c.drawText(label, x, y + CH + 38, p);
+            }
+            c.restore();
+        }
+    }
+
+    // MARK: - letters
+
+    /** The mock-up's letters (OFL): Cormorant Garamond for the words that matter, Lexend for the small print. */
+    static final class Letras {
+        private static final Map<String, Typeface> CACHE = new HashMap<>();
+        private static android.content.res.AssetManager assets;
+
+        static void init(Context c) {
+            assets = c.getAssets();
+        }
+
+        static Typeface corm(int weight, boolean italic) {
+            return font(italic ? "fonts/papas/CormorantItalic.ttf" : "fonts/papas/Cormorant.ttf", weight, italic);
+        }
+
+        static Typeface lex(int weight) {
+            return font("fonts/papas/Lexend.ttf", weight, false);
+        }
+
+        static Typeface nunito() {
+            return font("fonts/papas/NunitoSans.ttf", 1000, false);
+        }
+
+        private static Typeface font(String path, int weight, boolean italic) {
+            String key = path + weight;
+            Typeface t = CACHE.get(key);
+            if (t != null) return t;
+            try {
+                t = new Typeface.Builder(assets, path).setFontVariationSettings("'wght' " + weight)
+                        .setWeight(Math.min(weight, 1000)).setItalic(italic).build();
+            } catch (RuntimeException e) {
+                t = null;
+            }
+            if (t == null) t = Typeface.create(Typeface.SERIF, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+            CACHE.put(key, t);
+            return t;
+        }
+    }
+}

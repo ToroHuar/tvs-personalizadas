@@ -29,6 +29,8 @@ public class HomeActivity extends Activity {
                 || Intent.ACTION_ALL_APPS.equals(intent.getAction()));
     }
     private HomeView home;
+    /** The parents' home screen instead, when config.properties names them (PapasView). */
+    private PapasView papas;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -49,6 +51,13 @@ public class HomeActivity extends Activity {
             return;
         }
         Ui.init(this);
+        if (PapasView.on()) {
+            papas = new PapasView(this);
+            setContentView(papas);
+            getWindow().setBackgroundDrawable(null);
+            if (wantsAllApps(getIntent())) papas.verTodas();
+            return;
+        }
         home = new HomeView(this);
         setContentView(home);
         getWindow().setBackgroundDrawable(null);
@@ -103,6 +112,7 @@ public class HomeActivity extends Activity {
             return;
         }
         if (home != null) home.resume();
+        if (papas != null) papas.resume();
         if (liveDark && home != null) {   // the screen came on with the home screen in front
             liveDark = false;
             home.removeCallbacks(powerOnLive);
@@ -118,6 +128,7 @@ public class HomeActivity extends Activity {
             liveDark = power != null && !power.isInteractive();
         }
         if (home != null) home.pause();
+        if (papas != null) papas.pause();
         super.onPause();
     }
 
@@ -127,6 +138,11 @@ public class HomeActivity extends Activity {
         if (liveDark) {   // Home while Live TV waits for the screen: it counts as a key
             liveWaits = liveDark = false;
             AppLog.w("at power-on: Home came first, no Live TV");
+        }
+        if (papas != null) {
+            if (wantsAllApps(intent)) papas.verTodas();
+            else papas.inicio();
+            return;
         }
         if (home == null) return;
         if (wantsAllApps(intent)) {
@@ -149,6 +165,7 @@ public class HomeActivity extends Activity {
     private static final long TWICE_MS = 700;
 
     @Override protected void onDestroy() {
+        if (papas != null) papas.destroy();
         if (home != null) {
             home.removeCallbacks(powerOnLive);
             home.destroy();
@@ -180,8 +197,10 @@ public class HomeActivity extends Activity {
         // is on: a TCL's is on for its app buttons, and its Apps key then did nothing.
         if (event.getKeyCode() == KeyEvent.KEYCODE_ALL_APPS && !remoteButton(KeyEvent.KEYCODE_ALL_APPS)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && home != null) home.showAllApps();
+            if (event.getAction() == KeyEvent.ACTION_DOWN && papas != null) papas.verTodas();
             return true;
         }
+        if (papas != null && papas.onKey(event)) return true;
         if (home != null && home.onKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
