@@ -67,6 +67,8 @@ final class PapasView extends FrameLayout {
     private static final long P = 8000, F = 2600, PRENDE = 1600;
     /** From here down the veil over the photos is solid ink: the photos aren't drawn there (Capa.onDraw). */
     private static final float VISIBLE_H = .80f;
+    /** The screensaver (Screensaver): the same photos and change, whole on the screen, with only who is in them. */
+    private final boolean salva;
     private static final Interpolator FUNDE = new PathInterpolator(.45f, .05f, .25f, 1f);   // starts very slow, lands softly
     private static final Interpolator SUBE = new PathInterpolator(.22f, 1f, .36f, 1f);      // leaves fast, settles slow
     private static final Interpolator BAJA = new PathInterpolator(.55f, 0f, 1f, .45f);
@@ -93,19 +95,30 @@ final class PapasView extends FrameLayout {
     private Bitmap listaBmp;
 
     PapasView(Activity a) {
+        this(a, a);
+    }
+
+    /** As the screensaver: no greeting, tiles or apps, and nothing to open (activity null). */
+    static PapasView salvapantallas(Context c) {
+        return new PapasView(c, null);
+    }
+
+    private PapasView(Context a, Activity act) {
         super(a);
-        activity = a;
+        activity = act;
+        salva = act == null;
         Letras.init(a);
         prefs = a.getSharedPreferences("papas", Context.MODE_PRIVATE);
         setWillNotDraw(false);   // the dark background is drawn in onDraw, and only where no photo covers it
         fondo.setColor(0xff0b0908);
         setClipChildren(false);
-        capas = new Capa[] {new Capa(a), new Capa(a)};
+        capas = new Capa[] {new Capa(a, salva ? 1f : VISIBLE_H), new Capa(a, salva ? 1f : VISIBLE_H)};
         for (Capa c : capas) addView(c, new LayoutParams(-1, -1));
         encima = new Encima(a);
         addView(encima, new LayoutParams(-1, -1));
+        if (salva) encima.setVisibility(GONE);   // no greeting, signature, veil or tiles over the screensaver
         nombre = new Texto(a, Letras.corm(600, true), 58, 0xfffff3e0, true);
-        fecha = new Texto(a, Letras.corm(500, true), 28, 0xffe0ccb0, false);
+        fecha = new Texto(a, Letras.corm(500, true), 28, 0xffe0ccb0, salva);   // over the whole photo: a shadow too
         fecha.raya = true;
         addView(nombre, new LayoutParams(-1, -2));
         addView(fecha, new LayoutParams(-1, -2));
@@ -123,10 +136,17 @@ final class PapasView extends FrameLayout {
             v.setTranslationZ(2);
         }
         fotos = PapasFotos.get(a);
-        fotos.setListener(() -> {
-            baraja.added(fotos.fotos());
-            if (enFrente && capas[turno].bmp == null) siguiente();   // the first photos just arrived
-        });
+    }
+
+    /**
+     * Told when the photo list changes. Set on each resume: the home screen and the screensaver share PapasFotos (one
+     * process), and whichever is in front listens.
+     */
+    private final PapasFotos.Listener alLlegar = this::llegaron;
+
+    private void llegaron() {
+        baraja.added(fotos.fotos());
+        if (enFrente && capas[turno].bmp == null) siguiente();   // the first photos just arrived
     }
 
     /**
@@ -136,15 +156,15 @@ final class PapasView extends FrameLayout {
      */
     @Override protected void onDraw(Canvas c) {
         float top = 0;
-        for (Capa x : capas) if (x.cubre()) top = getHeight() * VISIBLE_H;   // a photo covers the top: only the strip below
+        for (Capa x : capas) if (x.cubre()) top = getHeight() * x.visible;   // a photo covers the top: only the strip below
         c.drawRect(0, top, getWidth(), getHeight(), fondo);
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
         k = w / 1920f;
-        place(nombre, 440);
-        place(fecha, 506);
+        place(nombre, salva ? 900 : 440);   // the screensaver: low, out of the faces' way
+        place(fecha, salva ? 966 : 506);
         place(aviso, 1000);
     }
 
@@ -158,7 +178,8 @@ final class PapasView extends FrameLayout {
 
     void resume() {
         enFrente = true;
-        encima.leer();
+        fotos.setListener(alLlegar);
+        if (!salva) encima.leer();
         fotos.refreshIfStale();
         if (!prendido || apagado) encender();
         else seguir();
@@ -167,16 +188,16 @@ final class PapasView extends FrameLayout {
 
     void pause() {
         enFrente = false;
-        PowerManager pm = activity.getSystemService(PowerManager.class);
+        PowerManager pm = getContext().getSystemService(PowerManager.class);
         apagado = pm != null && !pm.isInteractive();   // the TV went off: next time it comes on, the whole welcome again
         main.removeCallbacksAndMessages(null);
         for (Capa c : capas) c.parar();
-        encima.parar();
+        if (!salva) encima.parar();
     }
 
     void destroy() {
         pause();
-        fotos.setListener(null);
+        fotos.dropListener(alLlegar);
     }
 
     /** The Home button: back to the first tile, the apps closed. */
@@ -199,8 +220,10 @@ final class PapasView extends FrameLayout {
         listaBmp = null;
         nombre.esconder();
         fecha.esconder();
-        encima.prender();
-        encima.enfocar(0, 0, false);
+        if (!salva) {
+            encima.prender();
+            encima.enfocar(0, 0, false);
+        }
         siguienteDesde(true);
     }
 
@@ -344,12 +367,14 @@ final class PapasView extends FrameLayout {
     /** One photo at full screen. Only its opacity changes: the GPU fades it without drawing it again. */
     private static final class Capa extends View {
         Bitmap bmp;
+        final float visible;   // the part of the photo drawn, from the top (VISIBLE_H; all of it as the screensaver)
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Rect src = new Rect(), dst = new Rect();
         private Fundido funde;
 
-        Capa(Context c) {
+        Capa(Context c, float visible) {
             super(c);
+            this.visible = visible;
             setVisibility(INVISIBLE);
             setOutlineProvider(null);   // translationZ only to stack the new photo over the old one: no shadow
         }
@@ -396,8 +421,8 @@ final class PapasView extends FrameLayout {
             if (bmp == null) return;
             // Only the top 80 %: below it the veil over the photos (Encima.velo) is solid, and this TV's GPU is short,
             // so the hidden part isn't filled twice on every frame of the change.
-            int h = Math.round(getHeight() * VISIBLE_H);
-            src.set(0, 0, bmp.getWidth(), Math.round(bmp.getHeight() * VISIBLE_H));
+            int h = Math.round(getHeight() * visible);
+            src.set(0, 0, bmp.getWidth(), Math.round(bmp.getHeight() * visible));
             dst.set(0, 0, getWidth(), h);
             c.drawBitmap(bmp, src, dst, paint);
         }
@@ -1325,6 +1350,14 @@ final class PapasView extends FrameLayout {
                 apps.add(a);
             }
             Collections.sort(apps, (x, y) -> x[1].compareToIgnoreCase(y[1]));
+            // The store first: where new apps come from, and the easiest to find
+            String tienda = HomeApps.storePackage(getContext());
+            for (int i = 0; tienda != null && i < apps.size(); i++) {
+                if (tienda.equals(apps.get(i)[0])) {
+                    apps.add(0, apps.remove(i));
+                    break;
+                }
+            }
             foco = 0;
             scroll = scrollTo = 0;
             setAlpha(0);

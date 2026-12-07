@@ -83,6 +83,11 @@ final class PapasFotos {
         return fotos;
     }
 
+    /** Only if it is still that one: the other view (home screen or screensaver) may have taken it since. */
+    void dropListener(Listener l) {
+        if (listener == l) listener = null;
+    }
+
     void setListener(Listener l) {
         listener = l;
     }

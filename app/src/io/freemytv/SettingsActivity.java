@@ -52,6 +52,7 @@ import java.util.Set;
 public class SettingsActivity extends Activity {
     private SettingsView view;
     private DreamView preview;   // "Screensaver": the screensaver right here, without changing the system setting
+    private PapasView papasPreview;   // the same, with the parents' photos (Modo Papás)
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -84,7 +85,7 @@ public class SettingsActivity extends Activity {
         if (view == null) return;
         view.resume();
         // From ADB: am start -n io.freemytv/.SettingsActivity --ez screensaver true (straight to the preview).
-        if (preview == null && getIntent().getBooleanExtra("screensaver", false)) {
+        if (preview == null && papasPreview == null && getIntent().getBooleanExtra("screensaver", false)) {
             getIntent().removeExtra("screensaver");
             view.pause();
             showPreview();
@@ -109,7 +110,7 @@ public class SettingsActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (preview != null) {
+        if (preview != null || papasPreview != null) {
             // Like the real screensaver: arrows, OK or Back close it (other keys go on to the system); with Watch from the
             // screensaver on, OK opens the title first.
             switch (event.getKeyCode()) {
@@ -122,7 +123,7 @@ public class SettingsActivity extends Activity {
                 case KeyEvent.KEYCODE_BACK:
                     if (event.getAction() == KeyEvent.ACTION_UP) {
                         boolean ok = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || event.getKeyCode() == KeyEvent.KEYCODE_ENTER;
-                        if (ok && Prefs.saverWatch()) preview.watch();
+                        if (ok && Prefs.saverWatch() && preview != null) preview.watch();
                         closePreview();
                     }
                     return true;
@@ -135,15 +136,23 @@ public class SettingsActivity extends Activity {
     }
 
     void showPreview() {
+        if (PapasView.on()) {
+            papasPreview = PapasView.salvapantallas(this);
+            setContentView(papasPreview);
+            papasPreview.resume();
+            return;
+        }
         preview = new DreamView(this);
         setContentView(preview);
         preview.start();
     }
 
     private void closePreview() {
-        if (preview == null) return;
-        preview.stop();
+        if (preview == null && papasPreview == null) return;
+        if (preview != null) preview.stop();
+        if (papasPreview != null) papasPreview.destroy();
         preview = null;
+        papasPreview = null;
         setContentView(view);
         view.resume();
     }

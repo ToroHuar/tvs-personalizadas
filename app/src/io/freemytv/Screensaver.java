@@ -11,6 +11,8 @@ import android.view.KeyEvent;
  */
 public class Screensaver extends DreamService {
     private DreamView view;
+    /** The parents' photos instead (Modo Papás): the same ones and the same change as their home screen. */
+    private PapasView papas;
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -22,6 +24,11 @@ public class Screensaver extends DreamService {
         setInteractive(Prefs.saverWatch());   // interactive: the keys come here instead of waking the TV
         setFullscreen(true);
         setScreenBright(true);
+        if (PapasView.on()) {
+            papas = PapasView.salvapantallas(this);
+            setContentView(papas);
+            return;
+        }
         view = new DreamView(this);
         setContentView(view);
     }
@@ -41,15 +48,18 @@ public class Screensaver extends DreamService {
     @Override public void onDreamingStarted() {
         super.onDreamingStarted();
         if (view != null) view.start();
+        if (papas != null) papas.resume();
     }
 
     @Override public void onDreamingStopped() {
         if (view != null) view.stop();
+        if (papas != null) papas.pause();
         super.onDreamingStopped();
     }
 
     @Override public void onDetachedFromWindow() {
         if (view != null) view.stop();
+        if (papas != null) papas.destroy();
         super.onDetachedFromWindow();
     }
 }
