@@ -476,8 +476,13 @@ final class PapasView extends FrameLayout {
             if (centrado) {
                 float x = getWidth() / 2f, pw = w + 64 * k, ph = 64 * k;
                 Paint fondo = new Paint(Paint.ANTI_ALIAS_FLAG);
-                fondo.setColor(0xe61a1613);
+                fondo.setColor(0xf51a1613);
                 RectF r = new RectF(x - pw / 2, 20 * k + lh / 2 - ph / 2, x + pw / 2, 20 * k + lh / 2 + ph / 2);
+                c.drawRoundRect(r, ph / 2, ph / 2, fondo);
+                // a thin gold edge: it reads on its own over the "Seguir viendo" cards under it
+                fondo.setStyle(Paint.Style.STROKE);
+                fondo.setStrokeWidth(1.5f * k);
+                fondo.setColor(0x8ce8b86a);
                 c.drawRoundRect(r, ph / 2, ph / 2, fondo);
                 paint.setShadowLayer(0, 0, 0, 0);
                 c.drawText(texto, x - w / 2, y, paint);
@@ -543,7 +548,7 @@ final class PapasView extends FrameLayout {
         /** A short notice ("No encuentro la caja Claro…"): comes, stays 6 s, goes. */
         void avisar(String t) {
             decir(t);
-            animate().alpha(1).translationY(0).setDuration(400).setInterpolator(SUBE).withEndAction(() ->
+            animate().alpha(1).translationY(0).setStartDelay(0).setDuration(400).setInterpolator(SUBE).withEndAction(() ->
                     animate().alpha(0).setStartDelay(6000).setDuration(600).setInterpolator(BAJA).start()).start();
         }
 
@@ -554,7 +559,8 @@ final class PapasView extends FrameLayout {
             texto = t;
             invalidate();
             if (viene) setTranslationY(10 * k);
-            animate().alpha(1).translationY(0).setDuration(viene ? 400 : 150).setInterpolator(SUBE).start();
+            // setStartDelay(0): the animator keeps the last notice's 6 s wait otherwise
+            animate().alpha(1).translationY(0).setStartDelay(0).setDuration(viene ? 400 : 150).setInterpolator(SUBE).start();
         }
     }
 
@@ -1322,6 +1328,7 @@ final class PapasView extends FrameLayout {
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         try {
             oido.startListening(i);
+            AppLog.w("papas: voz escuchando");
         } catch (RuntimeException e) {
             AppLog.w("papas: voz " + e.getMessage());
             soltarOido();
@@ -1331,9 +1338,11 @@ final class PapasView extends FrameLayout {
 
     /** The remote's microphone (RemoteKeys.onWindow): listen as soon as Google's screen has let go of the microphone. */
     void hablarYa() {
-        main.postDelayed(() -> {
+        // on the view's own queue: pause()/resume() empty `main` while coming to the front
+        postDelayed(() -> {
+            AppLog.w("papas: voz desde el control" + (enFrente ? "" : " (no está al frente)"));
             if (enFrente) hablar();
-        }, 500);
+        }, 600);
     }
 
     /** Their words as they read at the bottom: «pon amor eterno». */
