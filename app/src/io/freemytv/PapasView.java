@@ -6,6 +6,7 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -30,6 +31,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.speech.RecognizerIntent;
 import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.View;
@@ -1261,11 +1263,137 @@ final class PapasView extends FrameLayout {
         });
     }
 
+    /** Request code for Háblenle's listening; HomeActivity hands the answer back to voz(). */
+    static final int PEDIR_VOZ = 7301;
+
+    /**
+     * Háblenle: Google's recogniser writes down what they say, and we act on it ourselves first, so "pon Amor eterno"
+     * opens their show from "Seguir viendo" in the right episode (Google's own route to Netflix needs the stock launcher).
+     */
     private void hablar() {
+        // Google's own listener: without the package the TV asks which one to use (Google or "Reconocimiento de voz")
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).setPackage("com.google.android.katniss")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué quieren ver?")
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        try {
+            activity.startActivityForResult(i, PEDIR_VOZ);
+        } catch (RuntimeException e) {
+            AppLog.w("papas: voz " + e.getMessage());
+            asistente();
+        }
+    }
+
+    private void asistente() {
         try {
             activity.startActivity(new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException e) {
             aviso.avisar("El micrófono no está listo");
+        }
+    }
+
+    /** What they said (best guesses first), from Háblenle's listening. */
+    void voz(int resultCode, Intent data) {
+        List<String> dicho = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (resultCode != Activity.RESULT_OK || dicho == null || dicho.isEmpty()) return;
+        Context c = getContext().getApplicationContext();
+        IO.execute(() -> {
+            List<WatchNext.Item> viendo = new ArrayList<>();
+            try {
+                if (WatchNext.allowed(c)) viendo = WatchNext.load(c);
+            } catch (RuntimeException e) {
+                AppLog.w("papas: voz watch next " + e);
+            }
+            Orden o = Orden.leer(dicho, viendo);
+            AppLog.w("papas: voz \"" + dicho.get(0) + "\" -> " + o);
+            main.post(() -> cumplir(o, dicho.get(0)));
+        });
+    }
+
+    private void cumplir(Orden o, String dicho) {
+        if (o.serie != null) {
+            aviso.avisar("Abriendo " + o.serie.title);
+            abrirSeguir(o.serie);
+        } else if (o.claro) {
+            abrirClaro();
+        } else if (o.app != null && HomeApps.launchIntent(activity.getPackageManager(), o.app) != null) {
+            abrirApp(o.app);
+        } else {
+            // anything else goes to Google as a search with their words
+            try {
+                activity.startActivity(new Intent("android.search.action.GLOBAL_SEARCH")
+                        .putExtra(SearchManager.QUERY, dicho).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException e) {
+                aviso.avisar("No entendí «" + dicho + "»");
+            }
+        }
+    }
+
+    /** What a spoken phrase asks for: one of their shows in "Seguir viendo", the Claro box, or an app. */
+    static final class Orden {
+        WatchNext.Item serie;
+        String app;
+        boolean claro;
+
+        private static final java.util.Set<String> RELLENO = new java.util.HashSet<>(java.util.Arrays.asList(
+                "pon", "ponme", "ponle", "poner", "pone", "abre", "abrir", "abreme", "quiero", "queremos", "ver", "mira",
+                "mirar", "la", "el", "los", "las", "un", "una", "de", "del", "en", "a", "al", "y", "por", "favor",
+                "novela", "serie", "pelicula", "capitulo", "programa", "sigue", "seguir", "continua", "continuar",
+                "netflix", "youtube", "you", "tube"));
+
+        static Orden leer(List<String> dichos, List<WatchNext.Item> viendo) {
+            Orden o = new Orden();
+            float mejor = 0;
+            for (String dicho : dichos) {
+                String d = " " + plano(dicho) + " ";
+                if (o.app == null) {
+                    if (d.contains(" netflix ")) o.app = NETFLIX;
+                    else if (d.contains(" youtube ") || d.contains(" you tube ")) o.app = YOUTUBE;
+                    else if (d.contains(" cable ") || d.contains(" canales ") || d.contains(" canal ")) o.app = CABLEGO;
+                    else if (d.contains(" claro ")) o.claro = true;
+                }
+                List<String> resto = palabras(d);
+                for (WatchNext.Item it : viendo) {
+                    if (it.title == null || o.app != null && !o.app.equals(it.pkg)) continue;
+                    List<String> t = palabras(plano(it.title));
+                    if (t.isEmpty()) continue;
+                    int hay = 0;
+                    for (String w : t) if (resto.contains(w)) hay++;
+                    float s = hay / (float) t.size();
+                    if (s > mejor) {
+                        mejor = s;
+                        o.serie = it;
+                    }
+                }
+                // "pon la novela" alone: their show at the front of "Seguir viendo", not a YouTube video
+                if (o.serie == null && resto.isEmpty() && (d.contains(" novela ") || d.contains(" serie "))) {
+                    for (WatchNext.Item it : viendo) {
+                        if (!YOUTUBE.equals(it.pkg)) {
+                            o.serie = it;
+                            mejor = 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (mejor < 0.6f) o.serie = null;
+            if (o.serie != null || o.claro) o.app = null;
+            return o;
+        }
+
+        static String plano(String s) {
+            String n = java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD);
+            return n.replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ").replaceAll(" +", " ").trim();
+        }
+
+        private static List<String> palabras(String plano) {
+            List<String> out = new ArrayList<>();
+            for (String w : plano.split(" ")) if (!w.isEmpty() && !RELLENO.contains(w)) out.add(w);
+            return out;
+        }
+
+        @Override public String toString() {
+            return serie != null ? "serie " + serie.title + " (" + serie.pkg + ")" : claro ? "Claro" : app != null ? "app " + app : "Google";
         }
     }
 

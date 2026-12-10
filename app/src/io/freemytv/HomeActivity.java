@@ -133,6 +133,11 @@ public class HomeActivity extends Activity {
     }
 
     /** Home button pressed on the home screen: back to the entry state (focus on the first app, sheet closed). */
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PapasView.PEDIR_VOZ && papas != null) papas.voz(result, data);
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (liveDark) {   // Home while Live TV waits for the screen: it counts as a key
