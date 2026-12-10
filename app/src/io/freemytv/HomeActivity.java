@@ -22,6 +22,8 @@ public class HomeActivity extends Activity {
     static final String EXTRA_ALL_APPS = "io.freemytv.ALL_APPS";
     /** Opens the inputs drawer (the remote's Input key while the stock inputs panel is off, RemoteKeys). */
     static final String EXTRA_INPUTS = "io.freemytv.INPUTS";
+    /** Modo Papás: listen right away (the remote's microphone, RemoteKeys.onWindow). */
+    static final String EXTRA_HABLAR = "io.freemytv.HABLAR";
 
     /** The Apps key reaches us as ACTION_ALL_APPS (the system's way) or as our extra (RemoteKeys). */
     private static boolean wantsAllApps(Intent intent) {
@@ -56,6 +58,7 @@ public class HomeActivity extends Activity {
             setContentView(papas);
             getWindow().setBackgroundDrawable(null);
             if (wantsAllApps(getIntent())) papas.verTodas();
+            else if (getIntent().getBooleanExtra(EXTRA_HABLAR, false)) papas.hablarYa();
             return;
         }
         home = new HomeView(this);
@@ -141,6 +144,7 @@ public class HomeActivity extends Activity {
         }
         if (papas != null) {
             if (wantsAllApps(intent)) papas.verTodas();
+            else if (intent.getBooleanExtra(EXTRA_HABLAR, false)) papas.hablarYa();
             else papas.inicio();
             return;
         }

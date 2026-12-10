@@ -540,14 +540,21 @@ final class PapasView extends FrameLayout {
             corriendo.add(llega);
         }
 
-        /** A short notice ("No encuentro la caja Claro…"): comes, stays 4 s, goes. */
+        /** A short notice ("No encuentro la caja Claro…"): comes, stays 6 s, goes. */
         void avisar(String t) {
+            decir(t);
+            animate().alpha(1).translationY(0).setDuration(400).setInterpolator(SUBE).withEndAction(() ->
+                    animate().alpha(0).setStartDelay(6000).setDuration(600).setInterpolator(BAJA).start()).start();
+        }
+
+        /** A line that stays until the next one: what Háblenle is hearing, word by word. */
+        void decir(String t) {
+            boolean viene = getAlpha() < 0.99f;
             cancelar();
             texto = t;
             invalidate();
-            setTranslationY(10 * k);
-            animate().alpha(1).translationY(0).setDuration(400).setInterpolator(SUBE).withEndAction(() ->
-                    animate().alpha(0).setStartDelay(4000).setDuration(600).setInterpolator(BAJA).start()).start();
+            if (viene) setTranslationY(10 * k);
+            animate().alpha(1).translationY(0).setDuration(viene ? 400 : 150).setInterpolator(SUBE).start();
         }
     }
 
@@ -1288,13 +1295,16 @@ final class PapasView extends FrameLayout {
         if (oido != null) oido.destroy();
         oido = SpeechRecognizer.createSpeechRecognizer(c);
         oido.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(android.os.Bundle b) { aviso.avisar("Los escucho… ¿qué quieren ver?"); }
+            @Override public void onReadyForSpeech(android.os.Bundle b) { aviso.decir("Los escucho… ¿qué quieren ver?"); }
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float rms) {}
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onEvent(int type, android.os.Bundle b) {}
-            @Override public void onPartialResults(android.os.Bundle b) {}
+            @Override public void onPartialResults(android.os.Bundle b) {
+                List<String> va = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (va != null && !va.isEmpty() && !va.get(0).trim().isEmpty()) aviso.decir(dicho(va.get(0)));
+            }
             @Override public void onError(int error) {
                 AppLog.w("papas: voz error " + error);
                 aviso.avisar(error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -1308,7 +1318,8 @@ final class PapasView extends FrameLayout {
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         try {
             oido.startListening(i);
         } catch (RuntimeException e) {
@@ -1316,6 +1327,38 @@ final class PapasView extends FrameLayout {
             soltarOido();
             asistente();
         }
+    }
+
+    /** The remote's microphone (RemoteKeys.onWindow): listen as soon as Google's screen has let go of the microphone. */
+    void hablarYa() {
+        main.postDelayed(() -> {
+            if (enFrente) hablar();
+        }, 500);
+    }
+
+    /** Their words as they read at the bottom: «pon amor eterno». */
+    private static String dicho(String t) {
+        return "«" + t.trim() + "»";
+    }
+
+    private static java.io.File marcaGoogle(Context c) {
+        return new java.io.File(c.getFilesDir(), "papas-a-google");
+    }
+
+    /** Háblenle sent them to Google itself in the last 15 s (its screen then isn't the remote's microphone). */
+    static boolean fueAGoogle(Context c) {
+        return System.currentTimeMillis() - marcaGoogle(c).lastModified() < 15_000;
+    }
+
+    private void aGoogle(Intent i) {
+        try {
+            java.io.File f = marcaGoogle(getContext());
+            new java.io.FileOutputStream(f).close();
+            f.setLastModified(System.currentTimeMillis());
+        } catch (java.io.IOException e) {
+            AppLog.w("papas: marca google " + e);
+        }
+        activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void soltarOido() {
@@ -1329,7 +1372,7 @@ final class PapasView extends FrameLayout {
 
     private void asistente() {
         try {
-            activity.startActivity(new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            aGoogle(new Intent(Intent.ACTION_ASSIST));
         } catch (RuntimeException e) {
             aviso.avisar("El micrófono no está listo");
         }
@@ -1352,22 +1395,35 @@ final class PapasView extends FrameLayout {
         });
     }
 
+    /** Does what they asked, with their words staying readable at the bottom and what we do after them. */
     private void cumplir(Orden o, String dicho) {
+        String oi = dicho(dicho) + "  ·  ";
         if (o.serie != null) {
-            aviso.avisar("Abriendo " + o.serie.title);
+            aviso.avisar(oi + "Abriendo " + o.serie.title);
             abrirSeguir(o.serie);
         } else if (o.claro) {
+            aviso.avisar(oi + "Prendiendo la caja Claro");
             abrirClaro();
         } else if (o.app != null && HomeApps.launchIntent(activity.getPackageManager(), o.app) != null) {
+            aviso.avisar(oi + "Abriendo " + nombreApp(o.app));
             abrirApp(o.app);
         } else {
             // anything else goes to Google as a search with their words
+            aviso.avisar(oi + "Buscando en Google");
             try {
-                activity.startActivity(new Intent("android.search.action.GLOBAL_SEARCH")
-                        .putExtra(SearchManager.QUERY, dicho).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                aGoogle(new Intent("android.search.action.GLOBAL_SEARCH").putExtra(SearchManager.QUERY, dicho));
             } catch (RuntimeException e) {
-                aviso.avisar("No entendí «" + dicho + "»");
+                aviso.avisar("No entendí " + dicho(dicho));
             }
+        }
+    }
+
+    private String nombreApp(String pkg) {
+        try {
+            PackageManager pm = activity.getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
         }
     }
 

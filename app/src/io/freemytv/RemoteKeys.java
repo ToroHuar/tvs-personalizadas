@@ -1,11 +1,13 @@
 package io.freemytv;
 
+import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityEvent;
 
 /**
  * The remote's app buttons on TCL TVs. The stock home screen opens the apps for Netflix, YouTube and Prime (and TCL
@@ -107,6 +109,7 @@ final class RemoteKeys {
      * Hisense always, for the Input key.
      */
     static boolean serviceWanted() {
+        if (PapasView.on()) return true;   // the remote's microphone goes to Háblenle (onWindow)
         if (!supported() || !FILTER_SAFE) return false;
         if (HISENSE) return true;   // the Input key: our drawer while the stock inputs panel is off (#494)
         for (int key : Prefs.KEYS) if (!Prefs.keyApp(key).isEmpty()) return true;
@@ -115,6 +118,30 @@ final class RemoteKeys {
 
     private static boolean is(String maker) {
         return maker.equalsIgnoreCase(Build.MANUFACTURER) || maker.equalsIgnoreCase(Build.BRAND);
+    }
+
+    private static final String KATNISS = "com.google.android.katniss";
+    private static long lastPlate;
+
+    /**
+     * Modo Papás on the JVC: the remote's microphone button isn't a key, the remote wakes Google's voice screen (an
+     * overlay of katniss) directly. When that screen comes up we close it and open Háblenle, which listens itself and
+     * knows their shows. Not when Háblenle sent them to Google on purpose (PapasView.aGoogle) a moment ago.
+     */
+    static void onWindow(AccessibilityService s, AccessibilityEvent e) {
+        if (!PapasView.on() || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || e.getPackageName() == null || !KATNISS.contentEquals(e.getPackageName())) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastPlate < 3000 || PapasView.fueAGoogle(s)) return;   // its screen sends a few of these
+        lastPlate = now;
+        AppLog.w("remote mic: Google's voice screen -> Háblenle");
+        s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);   // closes it, and frees the microphone
+        try {
+            s.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(s, HomeActivity.class)
+                    .putExtra(HomeActivity.EXTRA_HABLAR, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException ex) {
+            AppLog.w("remote mic: " + ex);
+        }
     }
 
     /** Opens the app for this key on its first press. True if the key is ours and in use (it is then consumed). */

@@ -13,7 +13,9 @@ public class RemoteKeyService extends AccessibilityService {
         return RemoteKeys.onKey(this, event);
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        RemoteKeys.onWindow(this, event);
+    }
 
     @Override public void onInterrupt() {}
 }
