@@ -31,7 +31,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.View;
@@ -92,6 +94,8 @@ final class PapasView extends FrameLayout {
     private int turno;
     private float k = 1;
     private boolean prendido, apagado = true, enFrente;
+    private long encendidoEn;   // uptime of the last welcome: a second resume right after it must not cut it short
+    private int vuelta;         // which photo request is current: a late one is dropped instead of cutting in
     private final Paint fondo = new Paint();
     private PapasFotos.Foto lista;       // decoded and waiting for its turn
     private Bitmap listaBmp;
@@ -183,12 +187,14 @@ final class PapasView extends FrameLayout {
         encima.leer();
         fotos.refreshIfStale();
         if (!prendido || apagado) encender();
-        else seguir();
+        else if (SystemClock.uptimeMillis() - encendidoEn > PRENDE + 2000) seguir();
+        // else: the TV resumed us twice as it woke (seen on this JVC, 0.4 s apart); the welcome is still playing
         apagado = false;
     }
 
     void pause() {
         enFrente = false;
+        if (oido != null) soltarOido();   // leaving the home screen: stop listening
         PowerManager pm = getContext().getSystemService(PowerManager.class);
         apagado = pm != null && !pm.isInteractive();   // the TV went off: next time it comes on, the whole welcome again
         main.removeCallbacksAndMessages(null);
@@ -214,6 +220,7 @@ final class PapasView extends FrameLayout {
     /** The TV comes on: the first photo comes out of black, then the rest, and the signature writes itself. */
     private void encender() {
         prendido = true;
+        encendidoEn = SystemClock.uptimeMillis();
         main.removeCallbacksAndMessages(null);
         for (Capa c : capas) c.vaciar();
         invalidate();   // no photo yet: the dark background again
@@ -252,10 +259,11 @@ final class PapasView extends FrameLayout {
         }
         PapasFotos.Foto f = baraja.next(fotos.fotos());
         if (f == null) return;   // no photos yet: the warm dark background, until PapasFotos brings some
+        int mia = ++vuelta;
         IO.execute(() -> {
             Bitmap b = decodificar(f);
             main.post(() -> {
-                if (!enFrente) return;
+                if (!enFrente || mia != vuelta) return;
                 if (b != null) mostrar(f, b, prende);
                 else main.postDelayed(this::siguiente, 500);
             });
@@ -1263,25 +1271,60 @@ final class PapasView extends FrameLayout {
         });
     }
 
-    /** Request code for Háblenle's listening; HomeActivity hands the answer back to voz(). */
-    static final int PEDIR_VOZ = 7301;
+    private SpeechRecognizer oido;
 
     /**
-     * Háblenle: Google's recogniser writes down what they say, and we act on it ourselves first, so "pon Amor eterno"
-     * opens their show from "Seguir viendo" in the right episode (Google's own route to Netflix needs the stock launcher).
+     * Háblenle: we listen ourselves (Google's recogniser through SpeechRecognizer, on the TV's microphone) and act on
+     * what they say, so "pon Amor eterno" opens their show from "Seguir viendo" in the right episode. Google's own
+     * screen for this never hands the words back on this TV, and its route to Netflix needs the stock launcher.
      */
     private void hablar() {
-        // Google's own listener: without the package the TV asks which one to use (Google or "Reconocimiento de voz")
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).setPackage("com.google.android.katniss")
+        Context c = getContext();
+        if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                || !SpeechRecognizer.isRecognitionAvailable(c)) {
+            asistente();
+            return;
+        }
+        if (oido != null) oido.destroy();
+        oido = SpeechRecognizer.createSpeechRecognizer(c);
+        oido.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(android.os.Bundle b) { aviso.avisar("Los escucho… ¿qué quieren ver?"); }
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rms) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onEvent(int type, android.os.Bundle b) {}
+            @Override public void onPartialResults(android.os.Bundle b) {}
+            @Override public void onError(int error) {
+                AppLog.w("papas: voz error " + error);
+                aviso.avisar(error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        ? "No los escuché bien. Prueben otra vez." : "El micrófono no está listo");
+                soltarOido();
+            }
+            @Override public void onResults(android.os.Bundle b) {
+                voz(b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
+                soltarOido();
+            }
+        });
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué quieren ver?")
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
         try {
-            activity.startActivityForResult(i, PEDIR_VOZ);
+            oido.startListening(i);
         } catch (RuntimeException e) {
             AppLog.w("papas: voz " + e.getMessage());
+            soltarOido();
             asistente();
         }
+    }
+
+    private void soltarOido() {
+        main.post(() -> {
+            if (oido != null) {
+                oido.destroy();
+                oido = null;
+            }
+        });
     }
 
     private void asistente() {
@@ -1293,9 +1336,8 @@ final class PapasView extends FrameLayout {
     }
 
     /** What they said (best guesses first), from Háblenle's listening. */
-    void voz(int resultCode, Intent data) {
-        List<String> dicho = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (resultCode != Activity.RESULT_OK || dicho == null || dicho.isEmpty()) return;
+    private void voz(List<String> dicho) {
+        if (dicho == null || dicho.isEmpty()) return;
         Context c = getContext().getApplicationContext();
         IO.execute(() -> {
             List<WatchNext.Item> viendo = new ArrayList<>();
