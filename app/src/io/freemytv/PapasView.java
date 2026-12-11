@@ -56,8 +56,9 @@ import java.util.concurrent.Executors;
  * tiles and "Seguir viendo". Approved mock-up: maquetas-lima/v5/papas.html?v=b (ToroHuar, 2026-12-06).
  *
  * Built to stay smooth on a weak TV (a 32-bit JVC with 2 GB): photos come ready to show (PapasFotos) and are decoded
- * straight to the GPU; the change of photo only animates opacity and scale; everything drawn over them is one
- * hardware layer, redrawn only when something on it changes (the focus, the minute, the power-on writing).
+ * straight to the GPU; the change of photo only animates opacity and scale; what's drawn over them sits on two hardware
+ * layers: the still one (veil, greeting, time) redrawn only for the minute and the power-on writing, and the tiles and
+ * cards (Movil), the only thing redrawn while the focus moves.
  * Everything is laid out on the TV's 1920x1080 and scaled by k.
  */
 final class PapasView extends FrameLayout {
@@ -87,6 +88,7 @@ final class PapasView extends FrameLayout {
     private final SharedPreferences prefs;
     private final Capa[] capas;
     private final Encima encima;
+    private final Movil movil;
     private final Texto nombre, fecha;
     private final Todas todas;
     private final Texto aviso;
@@ -121,6 +123,9 @@ final class PapasView extends FrameLayout {
         for (Capa c : capas) addView(c, new LayoutParams(-1, -1));
         encima = new Encima(a);
         addView(encima, new LayoutParams(-1, -1));
+        movil = new Movil(a);
+        if (salva) movil.setVisibility(GONE);
+        addView(movil, new LayoutParams(-1, -1));
         nombre = new Texto(a, Letras.corm(600, true), 58, 0xfffff3e0, true);
         fecha = new Texto(a, Letras.corm(500, true), 28, 0xffe0ccb0, salva);   // over the whole photo: a shadow too
         fecha.raya = true;
@@ -136,7 +141,7 @@ final class PapasView extends FrameLayout {
         aviso.bringToFront();   // what they said stays readable over "¿Dónde quieren ver…?" too
         // The photos stack with translationZ 0/1 (mostrar); a FrameLayout draws by Z first, so everything over them sits
         // higher, or the incoming photo would cover the greeting and the tiles. No outline: no shadow.
-        for (View v : new View[] {encima, nombre, fecha, aviso, todas}) {
+        for (View v : new View[] {encima, movil, nombre, fecha, aviso, todas}) {
             v.setOutlineProvider(null);
             v.setTranslationZ(2);
         }
@@ -171,6 +176,10 @@ final class PapasView extends FrameLayout {
         place(nombre, salva ? 900 : 440);   // the screensaver: low, out of the faces' way
         place(fecha, salva ? 966 : 506);
         place(aviso, 1000);
+        LayoutParams lp = (LayoutParams) movil.getLayoutParams();
+        lp.topMargin = Math.round(Movil.TOP * k);
+        lp.height = h - lp.topMargin;
+        movil.setLayoutParams(lp);
     }
 
     private void place(Texto t, float top) {
@@ -605,6 +614,11 @@ final class PapasView extends FrameLayout {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
+        // reused on every frame of a focus move, so drawing allocates nothing
+        private final RectF o = new RectF(), body = new RectF(), d = new RectF(), arco = new RectF(2, 6, 22, 26);
+        private final Paint logoP = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), sombraP = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Path tri = new Path(), clip = new Path();
+        private final Rect src = new Rect();
         private final Path rubrica = new Path(), trozo = new Path(), corazon = new Path(), mic = new Path();
         private final PathMeasure medida;
         private Bitmap sombra;
@@ -686,7 +700,7 @@ final class PapasView extends FrameLayout {
                     // pauses and resumes while the TV settles, which dropped the logos until the next resume.
                     post(() -> {
                         x.logo = l;
-                        invalidate();
+                        movil.invalidate();
                     });
                 });
             }
@@ -701,7 +715,7 @@ final class PapasView extends FrameLayout {
                     tarjetas = nuevas;
                     fs = Arrays2.resize(fs, nuevas.size());
                     if (fila == 1 && col >= nuevas.size()) enfocar(0, 0, false);
-                    invalidate();
+                    movil.invalidate();
                 });
             });
         }
@@ -721,15 +735,23 @@ final class PapasView extends FrameLayout {
             prende.setInterpolator(null);
             prende.addUpdateListener(a -> {
                 prendeT = (long) (float) a.getAnimatedValue();
+                movil.setAlpha(aparece(prendeT));
                 invalidate();
             });
             prende.addListener(new AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(Animator a) {
                     prendeT = Long.MAX_VALUE / 4;
+                    movil.setAlpha(1);
                     invalidate();
                 }
             });
+            movil.setAlpha(0);
             prende.start();
+        }
+
+        /** How far what's over the photos has come in, a little after the first photo. */
+        private float aparece(long t) {
+            return FUNDE.getInterpolation(cl((t - 500) / 1400f));
         }
 
         void enfocar(int fila, int col, boolean animado) {
@@ -742,14 +764,14 @@ final class PapasView extends FrameLayout {
             enFila0 = enFila;
             if (!animado) {
                 aplicar(1);
-                invalidate();
+                movil.invalidate();
                 return;
             }
             mueve = ValueAnimator.ofFloat(0, 1).setDuration(300);
             mueve.setInterpolator(FOCO);
             mueve.addUpdateListener(a -> {
                 aplicar((float) a.getAnimatedValue());
-                invalidate();
+                movil.invalidate();
             });
             mueve.start();
         }
@@ -861,14 +883,12 @@ final class PapasView extends FrameLayout {
             }
             velo(c, W, H);
             long t = prendeT;
-            float ve = FUNDE.getInterpolation(cl((t - 500) / 1400f));
+            float ve = aparece(t);
             int capa = ve < 1 ? c.saveLayerAlpha(0, 0, W, H, Math.round(255 * ve)) : -1;
             c.save();
             c.scale(k, k);
             saludo(c, t);
             reloj(c);
-            repisa(c);
-            seguirViendo(c);
             c.restore();
             if (capa >= 0) c.restoreToCount(capa);
         }
@@ -1006,7 +1026,7 @@ final class PapasView extends FrameLayout {
                 q.setStyle(Paint.Style.STROKE);
                 q.setColor(a(0xffffff, .18f * aro));
                 q.setStrokeWidth(8);
-                RectF o = new RectF(r.left - 11, r.top - 11, r.right + 11, r.bottom + 11);
+                o.set(r.left - 11, r.top - 11, r.right + 11, r.bottom + 11);
                 c.drawRoundRect(o, rad + 11, rad + 11, q);
                 q.setColor(a(0xffffff, aro));
                 q.setStrokeWidth(7);
@@ -1016,7 +1036,7 @@ final class PapasView extends FrameLayout {
             }
             q.setColor(a(0xffffff, .14f + .06f * v));   // the thin light on the top edge
             c.drawRoundRect(r, rad, rad, q);
-            RectF body = new RectF(r.left, r.top + 1, r.right, r.bottom);
+            body.set(r.left, r.top + 1, r.right, r.bottom);
             if (x.fondo.length > 1) {   // 170°: from the top, a little to the right
                 double ang = Math.toRadians(170 - 90);
                 float cx = r.centerX(), cy = r.centerY();
@@ -1031,7 +1051,7 @@ final class PapasView extends FrameLayout {
                 q.setStyle(Paint.Style.STROKE);
                 q.setStrokeWidth(2);
                 q.setColor(0x8ce8b86a);
-                RectF o = new RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
+                o.set(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
                 c.drawRoundRect(o, rad - 1, rad - 1, q);
                 q.setStyle(Paint.Style.FILL);
                 float s = 1.25f * (1 + .4f * v);
@@ -1042,7 +1062,7 @@ final class PapasView extends FrameLayout {
                 c.drawPath(mic, q);
                 q.setStyle(Paint.Style.STROKE);
                 q.setStrokeWidth(3);
-                c.drawArc(new RectF(2, 6, 22, 26), 0, 180, false, q);
+                c.drawArc(arco, 0, 180, false, q);
                 q.setStyle(Paint.Style.FILL);
                 c.restore();
             }
@@ -1051,8 +1071,8 @@ final class PapasView extends FrameLayout {
                 float scale = r.height() / 146f;
                 if (x.logoH > 0) { lh = x.logoH * scale; lw = lh * x.logo.getWidth() / x.logo.getHeight(); }
                 else { lw = x.logoW * scale; lh = lw * x.logo.getHeight() / x.logo.getWidth(); }
-                RectF d = new RectF(r.centerX() - lw / 2, r.centerY() - lh / 2, r.centerX() + lw / 2, r.centerY() + lh / 2);
-                c.drawBitmap(x.logo, null, d, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+                d.set(r.centerX() - lw / 2, r.centerY() - lh / 2, r.centerX() + lw / 2, r.centerY() + lh / 2);
+                c.drawBitmap(x.logo, null, d, logoP);
             } else if (x.label != null) {   // a logo not lifted yet: its name
                 float pad = 24 + 14 * v, bottom = r.bottom - (22 + 12 * v);
                 float ns = 40 + 48 * v, ss = 18 + 6 * v;
@@ -1092,12 +1112,13 @@ final class PapasView extends FrameLayout {
             String s = "ESTÁS AQUÍ";
             float tw = p.measureText(s) - .14f * 30;   // CSS leaves the last letter's spacing out of the line
             float w = 24 + 24 + 14 + tw + 30, h = 30 + 26;
-            RectF pill = new RectF(cx - w / 2, top, cx + w / 2, top + h);
+            RectF pill = body;
+            pill.set(cx - w / 2, top, cx + w / 2, top + h);
             sombra(c, pill, h / 2, 10, 26, .45f * alpha);
             q.setColor(a(0xffffff, alpha));
             c.drawRoundRect(pill, h / 2, h / 2, q);
             q.setColor(a(0x140c08, alpha));
-            Path tri = new Path();
+            tri.reset();
             float tx = pill.left + 24, ty = pill.centerY();
             tri.moveTo(tx, ty + 8.5f);
             tri.lineTo(tx + 24, ty + 8.5f);
@@ -1124,14 +1145,14 @@ final class PapasView extends FrameLayout {
                     q.setStyle(Paint.Style.STROKE);
                     q.setStrokeWidth(5);
                     q.setColor(a(0xffffff, v));
-                    RectF o = new RectF(r.left - 2.5f, r.top - 2.5f, r.right + 2.5f, r.bottom + 2.5f);
+                    o.set(r.left - 2.5f, r.top - 2.5f, r.right + 2.5f, r.bottom + 2.5f);
                     c.drawRoundRect(o, 22.5f, 22.5f, q);
                     q.setStyle(Paint.Style.FILL);
                 }
                 q.setColor(v > 0 ? mezcla(0xff1a1613, 0xff2a241f, v) : 0xff1a1613);
                 c.drawRoundRect(r, 20, 20, q);
                 c.save();
-                Path clip = new Path();
+                clip.reset();
                 clip.addRoundRect(r, 20, 20, Path.Direction.CW);
                 c.clipPath(clip);
                 q.setColor(t.color);
@@ -1140,7 +1161,7 @@ final class PapasView extends FrameLayout {
                 q.setStyle(Paint.Style.STROKE);
                 q.setStrokeWidth(1.5f);
                 q.setColor(0x14fff0dc);
-                RectF o = new RectF(r.left + .75f, r.top + .75f, r.right - .75f, r.bottom - .75f);
+                o.set(r.left + .75f, r.top + .75f, r.right - .75f, r.bottom - .75f);
                 c.drawRoundRect(o, 19.25f, 19.25f, q);
                 q.setStyle(Paint.Style.FILL);
                 // title and detail, centered in the card (6 px higher, as in the mock-up)
@@ -1151,7 +1172,8 @@ final class PapasView extends FrameLayout {
                 texto(c, t.detalle, Letras.lex(400), 19, 0xffa8998a, left + 32, top + tl + 6, dl, false);
                 c.restore();
                 if (t.progreso >= 0) {
-                    RectF bar = new RectF(left + 32, 1052 - 16 - 5, left + 412 - 24, 1052 - 16);
+                    RectF bar = o;
+                    bar.set(left + 32, 1052 - 16 - 5, left + 412 - 24, 1052 - 16);
                     q.setColor(0x1affffff);
                     c.drawRoundRect(bar, 3, 3, q);
                     bar.right = bar.left + bar.width() * t.progreso;
@@ -1194,20 +1216,45 @@ final class PapasView extends FrameLayout {
             }
             int s = sombraS;
             float m = blur;   // how far the shadow spreads outside the box
-            RectF d = new RectF(box.left - m, box.top - m + dy, box.right + m, box.bottom + m + dy);
+            RectF d = this.d;
+            d.set(box.left - m, box.top - m + dy, box.right + m, box.bottom + m + dy);
             float e = Math.min(2 * m, Math.min(d.width(), d.height()) / 2);   // corner size on screen
-            Paint sp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            Paint sp = sombraP;
             sp.setColor(a(0, alpha));
             int[] xs = {0, 2 * s, 2 * s + 1, 4 * s};
             float[] dx = {d.left, d.left + e, d.right - e, d.right};
             float[] dyy = {d.top, d.top + e, d.bottom - e, d.bottom};
-            Rect src = new Rect();
-            RectF dst = new RectF();
+            RectF dst = o;   // the box is never o: ficha draws its ring with o only after its shadow
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
                 src.set(xs[i], xs[j], xs[i + 1], xs[j + 1]);
                 dst.set(dx[i], dyy[j], dx[i + 1], dyy[j + 1]);
                 if (dst.width() > 0 && dst.height() > 0) c.drawBitmap(sombra, src, dst, sp);
             }
+        }
+    }
+
+    /**
+     * The tiles and "Seguir viendo", on their own hardware layer over Encima's, only as tall as they are. Moving the focus
+     * redraws just this: with one layer for all, every frame of the move drew the whole screen's veils and the name's
+     * blurred shadow again, ~55 ms of GPU a frame on the JVC (measured 2026-12-10: 73 ms p50, ~13 fps).
+     */
+    private final class Movil extends View {
+        /** Where it starts, on the 1920x1080 layout: above the focused tile's shadow (582). */
+        static final float TOP = 560;
+
+        Movil(Context c) {
+            super(c);
+            setLayerType(LAYER_TYPE_HARDWARE, null);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            if (getWidth() == 0) return;
+            c.save();
+            c.scale(k, k);
+            c.translate(0, -TOP);
+            encima.repisa(c);
+            encima.seguirViendo(c);
+            c.restore();
         }
     }
 
