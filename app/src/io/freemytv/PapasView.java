@@ -6,7 +6,6 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -134,6 +133,7 @@ final class PapasView extends FrameLayout {
         todas = new Todas(a);
         todas.setVisibility(INVISIBLE);
         addView(todas, new LayoutParams(-1, -1));
+        aviso.bringToFront();   // what they said stays readable over "¿Dónde quieren ver…?" too
         // The photos stack with translationZ 0/1 (mostrar); a FrameLayout draws by Z first, so everything over them sits
         // higher, or the incoming photo would cover the greeting and the tiles. No outline: no shadow.
         for (View v : new View[] {encima, nombre, fecha, aviso, todas}) {
@@ -1328,7 +1328,6 @@ final class PapasView extends FrameLayout {
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         try {
             oido.startListening(i);
-            AppLog.w("papas: voz escuchando");
         } catch (RuntimeException e) {
             AppLog.w("papas: voz " + e.getMessage());
             soltarOido();
@@ -1336,13 +1335,10 @@ final class PapasView extends FrameLayout {
         }
     }
 
-    /** The remote's microphone (RemoteKeys.onWindow): listen as soon as Google's screen has let go of the microphone. */
-    void hablarYa() {
-        // on the view's own queue: pause()/resume() empty `main` while coming to the front
-        postDelayed(() -> {
-            AppLog.w("papas: voz desde el control" + (enFrente ? "" : " (no está al frente)"));
-            if (enFrente) hablar();
-        }, 600);
+    /** What they said into the remote's microphone (Google's screen heard it, RemoteKeys.onWindow): do it. */
+    void oirDicho(String dicho) {
+        aviso.decir(dicho(dicho));
+        voz(java.util.Collections.singletonList(dicho));
     }
 
     /** Their words as they read at the bottom: «pon amor eterno». */
@@ -1407,23 +1403,62 @@ final class PapasView extends FrameLayout {
     /** Does what they asked, with their words staying readable at the bottom and what we do after them. */
     private void cumplir(Orden o, String dicho) {
         String oi = dicho(dicho) + "  ·  ";
+        boolean hayApp = o.app != null && HomeApps.launchIntent(activity.getPackageManager(), o.app) != null;
         if (o.serie != null) {
             aviso.avisar(oi + "Abriendo " + o.serie.title);
             abrirSeguir(o.serie);
         } else if (o.claro) {
             aviso.avisar(oi + "Prendiendo la caja Claro");
             abrirClaro();
-        } else if (o.app != null && HomeApps.launchIntent(activity.getPackageManager(), o.app) != null) {
+        } else if (hayApp && o.consulta.isEmpty()) {
             aviso.avisar(oi + "Abriendo " + nombreApp(o.app));
             abrirApp(o.app);
+        } else if (o.consulta.isEmpty()) {
+            aviso.avisar("No entendí " + dicho(dicho) + ". Prueben otra vez.");
         } else {
-            // anything else goes to Google as a search with their words
-            aviso.avisar(oi + "Buscando en Google");
-            try {
-                aGoogle(new Intent("android.search.action.GLOBAL_SEARCH").putExtra(SearchManager.QUERY, dicho));
-            } catch (RuntimeException e) {
-                aviso.avisar("No entendí " + dicho(dicho));
+            // any other show: where it is among their apps (JustWatch), and they choose when it's in several
+            aviso.decir(oi + "Buscando dónde está…");
+            Context c = getContext().getApplicationContext();
+            IO.execute(() -> {
+                Donde.Hallazgo h = Donde.buscar(c, o.consulta);
+                main.post(() -> elegir(o, oi, h));
+            });
+        }
+    }
+
+    private void elegir(Orden o, String oi, Donde.Hallazgo h) {
+        if (!enFrente) return;   // they went elsewhere meanwhile
+        List<Donde.Opcion> ops = new ArrayList<>(h == null ? java.util.Collections.emptyList() : h.opciones);
+        String titulo = h != null && h.titulo != null && !h.titulo.isEmpty() ? h.titulo : o.consulta;
+        if (o.app != null) {   // "… en Netflix": only there, if it's there
+            for (Donde.Opcion op : ops) {
+                if (op.pkg.equals(o.app)) {
+                    ops = java.util.Collections.singletonList(op);
+                    break;
+                }
             }
+        }
+        if (ops.isEmpty()) {
+            boolean netflix = NETFLIX.equals(o.app);
+            aviso.avisar(oi + "No lo encontré en sus apps · Buscando en " + (netflix ? "Netflix" : "YouTube"));
+            ir(Donde.buscarEn(netflix ? NETFLIX : YOUTUBE, o.consulta));
+        } else if (ops.size() == 1) {
+            aviso.avisar(oi + "Abriendo " + titulo + " en " + ops.get(0).app);
+            ir(ops.get(0).abrir);
+        } else {
+            StringBuilder en = new StringBuilder();
+            for (int i = 0; i < ops.size(); i++) en.append(i == 0 ? "" : i == ops.size() - 1 ? " y " : ", ").append(ops.get(i).app);
+            aviso.avisar(oi + "Está en " + en);
+            todas.elegir(titulo, ops);
+        }
+    }
+
+    private void ir(Intent i) {
+        try {
+            activity.startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            AppLog.w("papas: ir " + e);
+            aviso.avisar("No se pudo abrir");
         }
     }
 
@@ -1441,12 +1476,14 @@ final class PapasView extends FrameLayout {
         WatchNext.Item serie;
         String app;
         boolean claro;
+        String consulta = "";   // the words left once "pon", "en Netflix"… are gone: the show they want
 
         private static final java.util.Set<String> RELLENO = new java.util.HashSet<>(java.util.Arrays.asList(
                 "pon", "ponme", "ponle", "poner", "pone", "abre", "abrir", "abreme", "quiero", "queremos", "ver", "mira",
                 "mirar", "la", "el", "los", "las", "un", "una", "de", "del", "en", "a", "al", "y", "por", "favor",
                 "novela", "serie", "pelicula", "capitulo", "programa", "sigue", "seguir", "continua", "continuar",
-                "netflix", "youtube", "you", "tube"));
+                "netflix", "youtube", "you", "tube", "busca", "buscar", "buscame", "ponnos", "quisiera", "me", "nos", "lo",
+                "claro", "cable", "canal", "canales", "tv", "television", "television"));
 
         static Orden leer(List<String> dichos, List<WatchNext.Item> viendo) {
             Orden o = new Orden();
@@ -1460,6 +1497,7 @@ final class PapasView extends FrameLayout {
                     else if (d.contains(" claro ")) o.claro = true;
                 }
                 List<String> resto = palabras(d);
+                if (o.consulta.isEmpty()) o.consulta = String.join(" ", resto);
                 for (WatchNext.Item it : viendo) {
                     if (it.title == null || o.app != null && !o.app.equals(it.pkg)) continue;
                     List<String> t = palabras(plano(it.title));
@@ -1493,14 +1531,15 @@ final class PapasView extends FrameLayout {
             return n.replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ").replaceAll(" +", " ").trim();
         }
 
-        private static List<String> palabras(String plano) {
+        static List<String> palabras(String plano) {
             List<String> out = new ArrayList<>();
             for (String w : plano.split(" ")) if (!w.isEmpty() && !RELLENO.contains(w)) out.add(w);
             return out;
         }
 
         @Override public String toString() {
-            return serie != null ? "serie " + serie.title + " (" + serie.pkg + ")" : claro ? "Claro" : app != null ? "app " + app : "Google";
+            return serie != null ? "serie " + serie.title + " (" + serie.pkg + ")" : claro ? "Claro"
+                    : (app != null ? "app " + app + " " : "") + (consulta.isEmpty() ? "" : "busca \"" + consulta + "\"");
         }
     }
 
@@ -1586,6 +1625,8 @@ final class PapasView extends FrameLayout {
 
     private final class Todas extends View {
         private final List<String[]> apps = new ArrayList<>();
+        private String titulo = "Todas las apps";
+        private Map<String, Intent> destinos;   // choosing where to watch a show (elegir): what each app opens
         private final Map<String, Drawable> arte = new HashMap<>();
         private int foco;
         private float scroll, scrollTo;
@@ -1615,6 +1656,24 @@ final class PapasView extends FrameLayout {
                     break;
                 }
             }
+            titulo = "Todas las apps";
+            destinos = null;
+            mostrarse();
+        }
+
+        /** "¿Dónde quieren ver One Piece?": the apps it's in, and they pick one. */
+        void elegir(String show, List<Donde.Opcion> ops) {
+            apps.clear();
+            destinos = new HashMap<>();
+            for (Donde.Opcion op : ops) {
+                apps.add(new String[] {op.pkg, op.app});
+                destinos.put(op.pkg, op.abrir);
+            }
+            titulo = "¿Dónde quieren ver " + show + "?";
+            mostrarse();
+        }
+
+        private void mostrarse() {
             foco = 0;
             scroll = scrollTo = 0;
             setAlpha(0);
@@ -1652,7 +1711,11 @@ final class PapasView extends FrameLayout {
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (e.getRepeatCount() == 0 && foco < n) {
-                        abrirApp(apps.get(foco)[0]);
+                        String pkg = apps.get(foco)[0];
+                        if (destinos != null) {
+                            aviso.avisar("Abriendo en " + apps.get(foco)[1]);
+                            ir(destinos.get(pkg));
+                        } else abrirApp(pkg);
                         cerrar(false);
                     }
                     return true;
@@ -1685,9 +1748,18 @@ final class PapasView extends FrameLayout {
             c.save();
             c.scale(k, k);
             p.setTypeface(Letras.corm(700, false));
-            p.setTextSize(84);
+            p.setTextSize(destinos != null ? 72 : 84);
             p.setColor(0xfffff3e0);
-            c.drawText("Todas las apps", LEFT, 150, p);
+            String t = titulo;
+            while (p.measureText(t) > 1920 - 2 * LEFT && t.length() > 8) t = t.substring(0, t.length() - 3) + "…?";
+            c.drawText(t, LEFT, 150, p);
+            if (destinos != null) {   // how to choose, for whoever is holding the remote
+                p.setTypeface(Letras.lex(400));
+                p.setTextSize(28);
+                p.setColor(0xffa8998a);
+                c.drawText("Elijan con las flechas del control y aprieten OK  ·  Atrás para salir", LEFT, 196, p);
+                p.setTypeface(Letras.corm(700, false));
+            }
             c.clipRect(0, TOP - 40, 1920, 1080);
             c.translate(0, -scroll);
             PackageManager pm = getContext().getPackageManager();

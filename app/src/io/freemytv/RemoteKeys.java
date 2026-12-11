@@ -121,46 +121,83 @@ final class RemoteKeys {
     }
 
     private static final String KATNISS = "com.google.android.katniss";
-    private static long lastPlate;
+    private static final String USER_QUERY = KATNISS + ":id/user_query";
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static String oido;                 // what Google's voice screen has written so far
+    private static AccessibilityService quien;
+    private static long tomado;                 // when we last took their words: Google's screen fades out after
+    private static final Runnable FIN = () -> {
+        String dicho = oido;
+        oido = null;
+        tomado = android.os.SystemClock.uptimeMillis();
+        if (dicho != null && quien != null) cerrarGoogle(quien, 0, dicho);
+    };
 
     /**
-     * Modo Papás on the JVC: the remote's microphone button isn't a key, the remote wakes Google's voice screen (an
-     * overlay of katniss) directly. When that screen comes up we close it and open Háblenle, which listens itself and
-     * knows their shows. Not when Háblenle sent them to Google on purpose (PapasView.aGoogle) a moment ago.
+     * Modo Papás: the remote's microphone button isn't a key, it wakes Google's voice screen (an overlay of katniss)
+     * directly, and Google can't open their shows. Google listens from the first instant, so we let it: its screen
+     * writes their words as they talk (user_query), and when they stop we close it before it answers and hand the words
+     * to Háblenle, which knows their shows. Not when Háblenle sent them to Google on purpose (PapasView.aGoogle).
      */
     static void onWindow(AccessibilityService s, AccessibilityEvent e) {
-        if (!PapasView.on() || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || e.getPackageName() == null || !KATNISS.contentEquals(e.getPackageName())) return;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastPlate < 3000 || PapasView.fueAGoogle(s)) return;   // its screen sends a few of these
-        lastPlate = now;
-        AppLog.w("remote mic: Google's voice screen -> Háblenle");
-        cerrarGoogle(s, new android.os.Handler(android.os.Looper.getMainLooper()), 0);
+        if (!PapasView.on() || e.getPackageName() == null || !KATNISS.contentEquals(e.getPackageName())
+                || PapasView.fueAGoogle(s)) return;
+        // its screen still shows their words for a moment while it closes: once is enough
+        if (android.os.SystemClock.uptimeMillis() - tomado < 2500) return;
+        String q = consulta(s);
+        if (q != null && !q.trim().isEmpty()) {
+            if (!q.equals(oido)) {   // still talking: wait for a pause
+                oido = q;
+                quien = s;
+                MAIN.removeCallbacks(FIN);
+                MAIN.postDelayed(FIN, 900);
+            }
+        } else if (oido != null) {   // their words left the screen: Google is about to answer, take them now
+            MAIN.removeCallbacks(FIN);
+            FIN.run();
+        }
     }
 
-    /**
-     * BACK until Google's screen is gone (right after it appears it can ignore one), then Háblenle: it must not start
-     * listening while Google still holds the microphone.
-     */
-    private static void cerrarGoogle(AccessibilityService s, android.os.Handler h, int vez) {
-        boolean sigue = false;
+    /** The words on Google's voice screen, or null. */
+    private static String consulta(AccessibilityService s) {
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
+                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                for (android.view.accessibility.AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByViewId(USER_QUERY)) {
+                    if (n.getText() != null) return n.getText().toString();
+                }
+            }
+        } catch (RuntimeException ex) {
+            AppLog.w("remote mic: " + ex);
+        }
+        return null;
+    }
+
+    private static boolean googleArriba(AccessibilityService s) {
         try {
             for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
                 android.view.accessibility.AccessibilityNodeInfo n = w.getRoot();
-                if (n != null && KATNISS.contentEquals(n.getPackageName() == null ? "" : n.getPackageName())) sigue = true;
+                if (n != null && KATNISS.contentEquals(n.getPackageName() == null ? "" : n.getPackageName())) return true;
             }
         } catch (RuntimeException ex) {
-            sigue = vez == 0;
+            return false;
         }
+        return false;
+    }
+
+    /** BACK until Google's screen is gone (it can ignore one), then Háblenle does what they said. */
+    private static void cerrarGoogle(AccessibilityService s, int vez, String dicho) {
+        boolean sigue = googleArriba(s);
         if (sigue && vez < 8) {
             s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
-            h.postDelayed(() -> cerrarGoogle(s, h, vez + 1), 250);
+            MAIN.postDelayed(() -> cerrarGoogle(s, vez + 1, dicho), 200);
             return;
         }
-        AppLog.w("remote mic: Google closed after " + vez + " BACK" + (sigue ? " (still there)" : ""));
+        AppLog.w("remote mic: \"" + dicho + "\" -> Háblenle, Google closed after " + vez + " BACK" + (sigue ? " (still there)" : ""));
         try {
             s.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(s, HomeActivity.class)
-                    .putExtra(HomeActivity.EXTRA_HABLAR, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .putExtra(HomeActivity.EXTRA_DICHO, dicho).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException ex) {
             AppLog.w("remote mic: " + ex);
         }
