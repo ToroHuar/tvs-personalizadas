@@ -140,10 +140,12 @@ def build(preview, config, generic=False, hd=False):
     entries = [('usr', None), ('usr/palm', None), ('usr/palm/applications', None), (base, None)]
     dirs = set()
     for path in sorted(app):
-        parent = os.path.dirname(path)
-        if parent and parent not in dirs:
-            dirs.add(parent)
-            entries.append((base + '/' + parent, None))
+        parts = path.split('/')[:-1]
+        for i in range(1, len(parts) + 1):   # every folder above the file (aurora/ for aurora/voz/), each once
+            parent = '/'.join(parts[:i])
+            if parent not in dirs:
+                dirs.add(parent)
+                entries.append((base + '/' + parent, None))
         entries.append((base + '/' + path, app[path]))
     # The JS service that reaches the TV's remote control API where the page's origin is refused (webos/service).
     service_id = app_id + '.service'

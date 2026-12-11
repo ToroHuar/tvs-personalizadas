@@ -102,6 +102,7 @@ def catalogues():
 
 # Aurora's pictures are thumbnails, 128 x 72 at most on screen: twice that keeps them sharp at the LG's 4K.
 THUMB = (256, 144)
+PICTURES = ('.jpg', '.jpeg', '.png', '.webp')
 
 
 def thumbnail(name, data):
@@ -142,11 +143,21 @@ def files(config, made_by):
     if config.get('homeStyle') == 'aurora' and os.path.isdir(local):
         config = dict(config)
         for name in sorted(os.listdir(local)):
-            with open(os.path.join(local, name), 'rb') as f:
+            path = os.path.join(local, name)
+            if os.path.isdir(path):
+                continue
+            with open(path, 'rb') as f:
                 if name == 'ejemplo.json':
                     config['auroraSample'] = json.loads(f.read().decode('utf-8'))
-                else:
+                elif name.lower().endswith(PICTURES):
                     out['aurora/' + name] = thumbnail(name, f.read())
+        # Aurora's voice saying the greeting (aurora.local/voz/<greeting>-<name>.mp3), listed so the page knows them.
+        voices = os.path.join(local, 'voz')
+        if os.path.isdir(voices):
+            config['auroraVoz'] = sorted(n for n in os.listdir(voices) if n.endswith('.mp3'))
+            for name in config['auroraVoz']:
+                with open(os.path.join(voices, name), 'rb') as f:
+                    out['aurora/voz/' + name] = f.read()
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:

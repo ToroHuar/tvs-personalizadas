@@ -270,6 +270,8 @@ html.aurora #stage { display: none; }
   0% { opacity: 0; transform: scale(.05); animation-timing-function: cubic-bezier(.22,1,.36,1); }
   22% { opacity: .9; transform: scale(.55); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
   100% { opacity: 0; transform: scale(1.5); } }
+/* Asleep, waiting for the welcome (the TV off, or not yet on screen): everything goes to black at once, unseen. */
+#aurora.dormido, #aurora.dormido * { -webkit-transition: none !important; transition: none !important; }
 /* After the welcome the delays go, so a later change isn't late. */
 #aurora.hecho .entra, #aurora.hecho .sube, #aurora.hecho .nucleo { -webkit-transition: none; transition: none; }
 

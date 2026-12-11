@@ -316,11 +316,15 @@
   // Turning the TV on, the greeting is the first thing said: big under the core as it is born, each letter coming out
   // of the light from the middle outwards. Then it is drawn into a point of light at its own centre and is born again,
   // small, in its corner. Nothing slides across the screen.
-  var grande = null;
-  if (CALMA) {
-    grande = el('div', 'ab bienvenida', root);
+  var grande = null, grandeAt = CALMA ? root.appendChild(document.createComment('saludo')) : null;
+  /** The big greeting's stage, made again for every welcome (the last one took it away), in the same place. */
+  function makeGrande() {
+    if (!CALMA || grande) return;
+    grande = el('div', 'ab bienvenida');
     grande.innerHTML = '<div class="raya"></div><div class="ab chispa"></div><div class="vx"><h1 class="saludo"></h1></div>';
+    root.insertBefore(grande, grandeAt);
   }
+  makeGrande();
   /** The greeting in letters that are born from the middle outwards, starting at `from` ms, `step` ms apart. */
   function letters(from, step) {
     var lead = (forma.hora ? greeting(new Date().getHours()) : 'Bienvenido') + ', ', text = lead + forma.n;
@@ -1081,40 +1085,49 @@
   // MARK: - Welcome, and coming back
 
   var welcomed = false;
+  var staged = [];   // what the welcome is bringing out, each with its own delay
+  function unstage() {
+    for (var j = 0; j < staged.length; j++) staged[j][0].style.webkitTransitionDelay = staged[j][0].style.transitionDelay = '';
+    staged = [];
+  }
+  // The welcome's own timers, so a new one (the TV turned off and on again) can stop the old one where it is.
+  var timers = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
   /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
   function welcome() {
     // Calm: the greeting speaks first and the rest comes out as it rises to its corner.
-    var later = grande ? GREETED_MS - 1400 : 0;
-    var order = [[luz, 0], [nuc, 200], [reloj, 650 + later]];
+    var after = grande ? GREETED_MS - 1400 : 0;
+    var order = [[luz, 0], [nuc, 200], [reloj, 650 + after]];
     if (!grande) order.push([cab, 500]);
     if (rej) order.push([rej, 100], [hor, 200]);
     var s = sats.children, p = paneles.children, i;
     for (i = 0; i < s.length; i++) order.push([s[i], 1000 + i * 90]);
     for (i = 0; i < p.length; i++) order.push([p[i], 1100 + i * 160]);
-    if (CALMA) order.push([ahora, 1000 + later], [avisoP, 1300 + later], [avisoV, 1450 + later]);
-    order.push([fila, 1500 + later], [cap, 1700 + later]);
+    if (CALMA) order.push([ahora, 1000 + after], [avisoP, 1300 + after], [avisoV, 1450 + after]);
+    order.push([fila, 1500 + after], [cap, 1700 + after]);
     if (pie) order.push([pie, 1700]);
     for (i = 0; i < order.length; i++) order[i][0].style.webkitTransitionDelay = order[i][0].style.transitionDelay = order[i][1] + 'ms';
+    staged = order;
     if (grande) greet();
     // Two frames so the starting look is drawn before the change.
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         root.className = 'listo';
-        if (grande) setTimeout(settleGreeting, RISE_AT);
-        setTimeout(function () {
+        if (grande) { later(settleGreeting, RISE_AT); later(say, SAY_AT); }
+        later(function () {
           welcomed = true;
           // Awake: three waves leave the core.
           if (CALMA) { onda(HOLO); onda(HOLO, 420); onda(VOZ, 840); prepaint(); }
-          for (var j = 0; j < order.length; j++) order[j][0].style.webkitTransitionDelay = order[j][0].style.transitionDelay = '';
+          unstage();
           settle();
-        }, WELCOME_MS + later);
+        }, WELCOME_MS + after);
       });
     });
   }
-  // The big greeting: born with the core (from 0.9 s), read for a moment, drawn in at RISE_AT, born in the corner
-  // REBORN_MS later; the rest of the screen comes out around GREETED_MS.
-  var GREET_TOP = 792, RISE_AT = 3500, REBORN_MS = 620, GREETED_MS = RISE_AT + 1500;
+  // The big greeting: born with the core (from 0.9 s), said as its letters come out, read for a moment, drawn in at
+  // RISE_AT, born in the corner REBORN_MS later; the rest of the screen comes out around GREETED_MS.
+  var GREET_TOP = 792, SAY_AT = 950, RISE_AT = 3500, REBORN_MS = 620, GREETED_MS = RISE_AT + 1500;
   /** Writes the big greeting, centred under the core; the small one waits hidden in the corner. */
   function greet() {
     var vx = grande.childNodes[2], h1 = vx.firstChild;
@@ -1123,6 +1136,7 @@
     at(grande.childNodes[1], 960 - 130, GREET_TOP + Math.round(h1.offsetHeight / 2) - 130);
     cab.style.visibility = 'hidden';
   }
+  var brota = null;
   /** Each letter falls into the middle of the line (the far ones first) where a spark swallows them; then the small
    *  greeting is born in the corner, from its own spark, letter by letter from its centre. */
   function settleGreeting() {
@@ -1135,22 +1149,51 @@
       move(c, Math.round(dx), 0, 0.15);
     }
     grande.className = 'ab bienvenida absorbe';
-    setTimeout(function () {
+    later(function () {
       // Small, in its place: the same words, born from a spark at their centre.
       var hh = new Date().getHours();
       saludo.innerHTML = letters(120, 26);
-      var ch = el('div', 'ab chispa brota', root);
-      at(ch, cab.offsetLeft + saludo.offsetLeft + Math.round(saludo.offsetWidth / 2) - 130,
+      brota = el('div', 'ab chispa brota', root);
+      at(brota, cab.offsetLeft + saludo.offsetLeft + Math.round(saludo.offsetWidth / 2) - 130,
          cab.offsetTop + saludo.offsetTop + Math.round(saludo.offsetHeight / 2) - 130);
       cab.style.visibility = '';
-      setTimeout(function () {
+      later(function () {
         // Plain text again (kerning is off, so nothing moves) and nothing of the welcome left on its own layers.
         saludo.innerHTML = greetingHTML(hh);
-        root.removeChild(ch);
-        root.removeChild(grande);
-        grande = null;
+        clearWelcome();
       }, 2400);
     }, REBORN_MS);
+  }
+  function clearWelcome() {
+    if (brota) { root.removeChild(brota); brota = null; }
+    if (grande) { root.removeChild(grande); grande = null; }
+  }
+
+  // Aurora says the greeting in her own voice: the approved one (CosyVoice 3, voice es19), each phrase recorded once
+  // and mastered on the G14 (aurora.local/voz/, out of git, listed by the build in CONFIG.auroraVoz). Loaded with the
+  // greeting it goes with, so it starts on time.
+  var voz = null;
+  function voiceFor() {
+    var h = new Date().getHours();
+    var k = (forma.hora ? (h >= 5 && h < 12 ? 'dias' : h >= 12 && h < 19 ? 'tardes' : 'noches') : 'bienvenido') + '-' + forma.n.toLowerCase();
+    var list = C.auroraVoz || [];
+    for (var i = 0; i < list.length; i++) if (list[i] === k + '.mp3') return 'aurora/voz/' + list[i];
+    return null;
+  }
+  function loadVoice() {
+    var src = CALMA ? voiceFor() : null;
+    if (voz && voz.getAttribute('src') === src) return;
+    voz = null;
+    if (!src) return;
+    try { voz = new Audio(); voz.preload = 'auto'; voz.src = src; voz.load(); } catch (e) { voz = null; }
+  }
+  function say() {
+    if (!voz || document.hidden) return;
+    try {
+      voz.currentTime = 0;
+      var p = voz.play();
+      if (p && p.then) p.then(null, function () {});
+    } catch (e) {}
   }
 
   /** After the welcome, whatever is drawn again shows at once. */
@@ -1159,11 +1202,90 @@
     if (root.className !== cls) root.className = cls;
   }
 
+  // MARK: - Only when it is seen
+  //
+  // The welcome is for someone to see. webOS can keep the page alive with the screen off (Quick Start+), and there the
+  // page still says it is visible: so the Razer's watcher (aurora-vigia), which sees the TV go off and on, says it in
+  // the launch: {aurora: 'espera'} with the screen off (back to black, ready, silent), {aurora: 'saludo'} as it comes
+  // on (the welcome, now). Opened in any other way, it welcomes as soon as it is on screen. Until then: black.
+  var armed = true, wanted = true, ready = false, relaunched = false;
+  function launchParams(e) {
+    var p = e && e.detail;
+    if (!p || typeof p !== 'object') {
+      try { p = JSON.parse((window.webOSSystem || window.PalmSystem || {}).launchParams || '{}'); } catch (x) { p = {}; }
+    }
+    return p && typeof p === 'object' ? p : {};
+  }
+  function cue() {
+    if (!ready || !armed || !wanted || document.hidden) return;
+    armed = wanted = false;
+    loadVoice();
+    welcome();
+  }
+  /** Back to black, as before the first welcome, and ready for the next one: nothing moves, nothing sounds. */
+  function arm() {
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    timers = [];
+    if (voz) try { voz.pause(); } catch (e) {}
+    if (sheetOpen) closeSheet();
+    if (diaOpen) openDia(false);
+    if (CALMA) listening(false);
+    clearWelcome();
+    welcomed = false;
+    armed = true;
+    unstage();
+    root.style.webkitTransition = root.style.transition = root.style.opacity = '';
+    root.className = 'quieto dormido';
+    // Resolved now, in the black: otherwise the next welcome's delays would apply to this change too, and what was on
+    // screen would stay there until its turn to come out (a transition of no length still waits its delay).
+    window.getComputedStyle(nuc).opacity;
+    cab.style.visibility = '';
+    // A new greeting for the next time the TV comes on, and its voice ready.
+    if (CALMA) forma = pickGreeting();
+    makeGrande();
+    lastMinute = -1;
+    tick();
+    loadVoice();
+  }
+  /** On screen with something else showing: it fades out first, so the welcome comes out of the black again. */
+  function rewelcome() {
+    wanted = true;
+    if (armed) { cue(); return; }
+    root.style.webkitTransition = 'opacity 450ms cubic-bezier(.55,0,1,.45)';
+    root.style.transition = 'opacity 450ms cubic-bezier(.55,0,1,.45)';
+    root.style.opacity = '0';
+    later(function () { arm(); wanted = true; cue(); }, 470);
+  }
+  function opened(p) {
+    if (p.aurora === 'espera') { arm(); wanted = false; return true; }
+    // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
+    if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
+    return false;
+  }
+
   function refresh() {
     loadFeed();
     loadWeather();
-    TV.apps(function (apps) {
-      TV.inputs(function (inputs) { buildRow(apps || [], inputs || []); });
+    apps();
+  }
+  // The row comes from the last list the TV gave, at once; the TV's answer (which can take a while just after it
+  // turns on) only redraws it when something changed.
+  var APPS_KEY = 'aurora.apps', shown = '';
+  function apps(cached) {
+    if (cached) {
+      try {
+        var c = JSON.parse(localStorage.getItem(APPS_KEY) || 'null');
+        if (c && c.apps) { shown = JSON.stringify(c); buildRow(c.apps, c.inputs || []); }
+      } catch (e) {}
+    }
+    TV.apps(function (list) {
+      TV.inputs(function (inputs) {
+        var now = JSON.stringify({apps: list || [], inputs: inputs || []});
+        if (now === shown) return;
+        shown = now;
+        buildRow(list || [], inputs || []);
+        if (list && list.length) try { localStorage.setItem(APPS_KEY, now); } catch (e) {}
+      });
     });
   }
 
@@ -1174,28 +1296,38 @@
     if (document.hidden) {
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
+      if (voz) try { voz.pause(); } catch (e) {}
       return;
     }
     lastMinute = -1; tick(); refresh();
+    if (armed) { cue(); return; }
     if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
   });
-  document.addEventListener('webOSRelaunch', function () { if (sheetOpen) closeSheet(); if (diaOpen) openDia(false); refresh(); });
+  document.addEventListener('webOSRelaunch', function (e) {
+    relaunched = true;
+    if (opened(launchParams(e))) return;
+    if (sheetOpen) closeSheet();
+    if (diaOpen) openDia(false);
+    refresh();
+    // Asleep and opened by hand (from LG's apps, or Home): it greets.
+    if (armed) { wanted = true; cue(); }
+  });
 
   // Fonts first: the satellites are placed by their measured width.
   function start() {
     tick();
     loadFeed();
-    TV.apps(function (apps) {
-      TV.inputs(function (inputs) {
-        buildRow(apps || [], inputs || []);
-        welcome();
-      });
-    });
+    apps(true);
     loadWeather();
     if (CALMA) startVoice();
     setInterval(function () { if (!document.hidden) tick(); }, 1000);
     setInterval(function () { if (!document.hidden) loadFeed(); }, EVERY);
     setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
+    root.className = 'quieto dormido';
+    if (!relaunched && launchParams().aurora === 'espera') wanted = false;
+    loadVoice();
+    ready = true;
+    cue();
   }
   var started = false;
   function go() { if (!started) { started = true; start(); } }
