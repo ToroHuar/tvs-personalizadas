@@ -1055,6 +1055,7 @@
 
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, K = TV.keys;
+    if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
       if (k === K.back || k === 27 || k === 8) closeSheet();
       else if (k === K.left && gfocus % COLS > 0) gfocus--;
@@ -1206,8 +1207,10 @@
   //
   // The welcome is for someone to see. webOS can keep the page alive with the screen off (Quick Start+), and there the
   // page still says it is visible. The Razer's watcher (aurora-vigia) opens it as the TV goes off with {aurora: 'espera'}:
-  // back to black and silent, alive, so turning the TV on doesn't start it from nothing (~8 s); the welcome comes when
-  // the screen does (see watchFrames). {aurora: 'saludo'} asks for the welcome again. Until it is seen: black.
+  // back to black and silent, alive, so turning the TV on doesn't start it from nothing (~8 s). There it waits to be
+  // asked: kept alive through standby (supportQuickStart), the page gets frames at full pace with the screen off, so
+  // they no longer tell (2026-12-11: it welcomed in the dark and came on already done). The watcher sees the TV come on
+  // and opens it with {aurora: 'saludo'}; a key on the remote or opening it by hand also asks. Until it is seen: black.
   var armed = true, wanted = true, ready = false;
   function launchParams(e) {
     var p = e && e.detail;
@@ -1274,7 +1277,7 @@
     later(function () { arm(); wanted = true; cue(); }, 470);
   }
   function opened(p) {
-    if (p.aurora === 'espera') { arm(); wanted = true; cue(); return true; }
+    if (p.aurora === 'espera') { arm(); wanted = false; return true; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
     return false;
@@ -1345,6 +1348,7 @@
     setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
     root.className = 'quieto dormido';
     loadVoice();
+    if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
     cue();
   }
