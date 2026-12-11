@@ -1205,10 +1205,10 @@
   // MARK: - Only when it is seen
   //
   // The welcome is for someone to see. webOS can keep the page alive with the screen off (Quick Start+), and there the
-  // page still says it is visible: so the Razer's watcher (aurora-vigia), which sees the TV go off and on, says it in
-  // the launch: {aurora: 'espera'} with the screen off (back to black, ready, silent), {aurora: 'saludo'} as it comes
-  // on (the welcome, now). Opened in any other way, it welcomes as soon as it is on screen. Until then: black.
-  var armed = true, wanted = true, ready = false, relaunched = false;
+  // page still says it is visible. The Razer's watcher (aurora-vigia) opens it as the TV goes off with {aurora: 'espera'}:
+  // back to black and silent, alive, so turning the TV on doesn't start it from nothing (~8 s); the welcome comes when
+  // the screen does (see watchFrames). {aurora: 'saludo'} asks for the welcome again. Until it is seen: black.
+  var armed = true, wanted = true, ready = false;
   function launchParams(e) {
     var p = e && e.detail;
     if (!p || typeof p !== 'object') {
@@ -1216,8 +1216,25 @@
     }
     return p && typeof p === 'object' ? p : {};
   }
+  // And "visible" is not seen: webOS says it as soon as it starts the app, seconds before it shows it (measured on the
+  // LG, 2026-12-11: visible at 1.1 s, frames at one a second until 8.3 s, when its window came up), and with the screen
+  // off. What doesn't lie is the pace of the frames: the welcome waits for a few in a row at 60 a second.
+  var seen = false, watching = false;
+  function watchFrames() {
+    if (watching) return;
+    watching = true;
+    var last = 0, good = 0;
+    requestAnimationFrame(function frame(ts) {
+      good = last && ts - last < 40 ? good + 1 : 0;
+      last = ts;
+      if (good >= 8) { watching = false; seen = true; cue(); seen = false; return; }   // seen now, not later
+      if (document.hidden) { watching = false; return; }   // coming back on screen watches again
+      requestAnimationFrame(frame);
+    });
+  }
   function cue() {
     if (!ready || !armed || !wanted || document.hidden) return;
+    if (!seen) { watchFrames(); return; }
     armed = wanted = false;
     loadVoice();
     welcome();
@@ -1257,7 +1274,7 @@
     later(function () { arm(); wanted = true; cue(); }, 470);
   }
   function opened(p) {
-    if (p.aurora === 'espera') { arm(); wanted = false; return true; }
+    if (p.aurora === 'espera') { arm(); wanted = true; cue(); return true; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
     return false;
@@ -1304,7 +1321,10 @@
     if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
   });
   document.addEventListener('webOSRelaunch', function (e) {
-    relaunched = true;
+    // With handlesRelaunch the app comes to the front itself: without this, opening it again while it runs behind
+    // LG's menu (Home, or the Razer's watcher) answers yes and shows nothing (as home.js does).
+    var sys = window.webOSSystem || window.PalmSystem;
+    if (sys && sys.activate) try { sys.activate(); } catch (x) {}
     if (opened(launchParams(e))) return;
     if (sheetOpen) closeSheet();
     if (diaOpen) openDia(false);
@@ -1324,7 +1344,6 @@
     setInterval(function () { if (!document.hidden) loadFeed(); }, EVERY);
     setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
     root.className = 'quieto dormido';
-    if (!relaunched && launchParams().aurora === 'espera') wanted = false;
     loadVoice();
     ready = true;
     cue();
