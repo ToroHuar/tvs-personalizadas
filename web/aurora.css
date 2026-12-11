@@ -166,8 +166,9 @@ html.aurora #stage { display: none; }
 #aurora .app .lg img { display: block; margin: 0 6px; }
 #aurora .app .lg .w { font-family: Saira, sans-serif; font-weight: 500; font-size: 25px; line-height: 1.02; letter-spacing: .005em;
   text-align: center; margin: 0 6px; overflow: hidden; max-height: 52px; }
-#aurora .app .glifo { display: block; margin: 0 6px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-#aurora .app.apagada .lg { opacity: .45; }
+#aurora .app .glifo { display: block; -webkit-flex: none; flex: none; margin: 0 6px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+#aurora .app .lg .w.entrada { font-size: 22px; }
+#aurora .app .lg .w.corta { white-space: nowrap; }
 
 #aurora .foco-cap { top: 1012px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
   font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .22em; color: #bfefff; white-space: nowrap; will-change: transform;

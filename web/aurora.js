@@ -96,7 +96,8 @@
   //
   // Aurora's own drawing (src/app/presencia/presencia.ts of Dashboard ToroHuar: colors, radii, rings, ticks, sweep,
   // core and particles with seed 11), split so each ring is a fixed picture that only turns: no canvas is redrawn
-  // while it moves. Drawn at twice its size, for the LG's 4K.
+  // while it moves. Rings that turn together share one layer. Drawn at the screen's own pixel density: at dpr 1 a
+  // double-size canvas is scaled down on every frame, and that alone kept the LG under 60 fps (measured 2026-12-10).
 
   var nuc = el('div', 'ab nucleo', root);
   at(nuc, N.x - N.d / 2, N.y - N.d / 2);
@@ -104,22 +105,28 @@
 
   var TAU = Math.PI * 2;
   var HOLO = [79, 216, 255], HIELO = [191, 239, 255], LINEA = [18, 80, 122];
-  var PX = N.d * 2;                       // canvas pixels for the whole core
+  var S = (window.devicePixelRatio || 1) >= 1.5 ? 2 : 1;   // canvas pixels per CSS pixel
+  var PX = N.d * S;                       // canvas pixels for the whole core
   var R = PX * 0.48, U = Math.max(0.75, PX / 420), L = 1.08;
 
   function col(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
 
-  /** A layer of the core: a canvas just big enough for radius r (canvas pixels), centered on the core. */
+  var layers = {};
+  /** A layer of the core: a canvas just big enough for radius r (canvas pixels), centered on the core. Layers with
+   *  the same motion (cls) are one canvas: the first call sizes it, so the widest ring goes first. */
   function layer(r, cls) {
+    if (cls && layers[cls]) return layers[cls];
     var size = Math.ceil(r * 2 + 24 * U);
     var c = el('canvas', cls || '', nuc);
     c.width = c.height = size;
-    var css = size / 2;
+    var css = size / S;
     c.style.width = c.style.height = css + 'px';
     at(c, N.d / 2 - css / 2, N.d / 2 - css / 2);
     var ctx = c.getContext('2d');
     ctx.globalCompositeOperation = 'lighter';
-    return {ctx: ctx, cx: size / 2, cy: size / 2};
+    var g = {ctx: ctx, cx: size / 2, cy: size / 2};
+    if (cls) layers[cls] = g;
+    return g;
   }
   function arc(g, r, a0, a1, c, al, w, glow) {
     var ctx = g.ctx;
@@ -147,7 +154,7 @@
     var f = SALA ? {a: 2.1, b: 0.3, c: 3.4, d: 0.4, e: 0.9, sweep: 2.2} : {a: 0.62, b: 0.3, c: 1.05, d: 0.4, e: 0.18, sweep: -1.05};
     var g, i;
 
-    // Still: the halo, the inner hairlines and the particles.
+    // Still: the halo and the inner hairlines.
     g = layer(R);
     var halo = g.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, R);
     halo.addColorStop(0, col(HOLO, 0.2 * L)); halo.addColorStop(0.32, col(HOLO, 0.06 * L)); halo.addColorStop(1, col(HOLO, 0));
@@ -157,7 +164,13 @@
     arc(g, R * 0.33, 0, TAU, HIELO, 0.42 * L, U, false);
     arc(g, R * 0.225, 0, TAU, HIELO, 0.3 * L, U * 0.8, false);
 
-    // The particles turn very slowly, on their own.
+    // Outer ring with its ticks and four bright marks.
+    g = layer(R, 'gira-d');
+    arc(g, R * 0.985, 0, TAU, HOLO, 0.16 * L, U * 0.8, false);
+    ticks(g, R * 0.985, R * 0.955, 90, f.e, HOLO, 0.32 * L, U * 0.8, 15, R * 0.925);
+    for (i = 0; i < 4; i++) arc(g, R * 0.985, f.e + i * TAU / 4 - 0.05, f.e + i * TAU / 4 + 0.05, HIELO, 0.75 * L, U * 2);
+
+    // The particles turn very slowly, with the outer ring.
     var gp = layer(R * 0.98, 'gira-d');
     var seed = 11;
     var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -179,19 +192,13 @@
       gs.ctx.beginPath(); gs.ctx.arc(gs.cx, gs.cy, R * 0.9, 0, TAU); gs.ctx.fill();
     }
 
-    // Outer ring with its ticks and four bright marks.
-    g = layer(R, 'gira-d');
-    arc(g, R * 0.985, 0, TAU, HOLO, 0.16 * L, U * 0.8, false);
-    ticks(g, R * 0.985, R * 0.955, 90, f.e, HOLO, 0.32 * L, U * 0.8, 15, R * 0.925);
-    for (i = 0; i < 4; i++) arc(g, R * 0.985, f.e + i * TAU / 4 - 0.05, f.e + i * TAU / 4 + 0.05, HIELO, 0.75 * L, U * 2);
-
     // Dotted ring, the other way.
     g = layer(R * 0.86, 'gira-b');
     g.ctx.setLineDash([2 * U, 5 * U]);
     arc(g, R * 0.86, -f.d, -f.d + TAU, HOLO, 0.34 * L, U, false);
     g.ctx.setLineDash([]);
 
-    // The middle ring's two arcs and the fine ticks inside it.
+    // The middle ring's two arcs; the fine ticks inside it turn with the dotted ring.
     g = layer(R * 0.72, 'gira-a');
     arc(g, R * 0.72, f.c, f.c + 1.15, HOLO, 0.9 * L, U * 1.6);
     arc(g, R * 0.72, f.c + Math.PI, f.c + Math.PI + 0.5, HIELO, 0.75 * L, U * 1.6);
@@ -490,7 +497,8 @@
       var gi = el('span', 'glifo', lg);
       gi.style.width = '22px'; gi.style.height = '31px';
       gi.style.webkitMaskImage = gi.style.maskImage = 'url(symbols/' + (a.symbol || 'hdmi') + '.png)';
-      el('span', 'w', lg).textContent = a.title;
+      // The name the TV gives the input ("PS4 Consola"); a short one ("HDMI 2") stays on one line.
+      el('span', 'w entrada' + (String(a.title).length <= 8 ? ' corta' : ''), lg).textContent = a.title;
     } else if (L2 && L2.img) {
       var im = el('img', '', lg);
       im.src = L2.img;
@@ -512,6 +520,12 @@
     return t;
   }
 
+  /** The TV's long names for what is plugged in ("PS4 Consola de videojuegos") cut to what fits a tile ("PS4"). */
+  function shortInput(label) {
+    var t = String(label).replace(/\s+(consola( de videojuegos)?|videojuegos|game console|console|reproductor\b.*|player)$/i, '');
+    return t.length > 12 ? t.split(' ')[0] : t;
+  }
+
   function buildRow(apps, inputs) {
     var byId = {}, i, list = [];
     for (i = 0; i < apps.length; i++) byId[apps[i].id] = apps[i];
@@ -527,8 +541,9 @@
     for (i = 0; i < inputs.length && hdmi < 2; i++) {
       var x = inputs[i];
       if (x.key === 'live' || !x.connected) continue;
-      list.push({id: x.id, title: x.label || x.key, symbol: x.symbol === 'hdmi' && /switch|ps\d|xbox|play/i.test(x.label || '') ? 'gamepad' : x.symbol,
-        color: '#4fd8ff', kind: 'input'});
+      var port = /^hdmi\d$/.test(x.key) ? 'HDMI ' + x.key.slice(4) : '';
+      list.push({id: x.id, title: shortInput(x.label || port || x.key), port: port, color: '#4fd8ff', kind: 'input',
+        symbol: x.symbol === 'hdmi' && /switch|ps\d|xbox|play|consola|console/i.test(x.label || '') ? 'gamepad' : x.symbol});
       hdmi++;
     }
     list.push({id: 'todas', title: 'Todas las apps', kind: 'todas', color: '#4fd8ff'});
@@ -552,7 +567,7 @@
 
   function capText(a) {
     if (a.kind === 'todas') return 'TODAS LAS APPS';
-    if (a.kind === 'input') return (a.title + '').toUpperCase();
+    if (a.kind === 'input') return (a.title + (a.port && a.port !== a.title ? ' · ' + a.port : '')).toUpperCase();
     return ((LOGO[a.id] && LOGO[a.id].w2) || a.title || '').toUpperCase();
   }
 
