@@ -15,7 +15,8 @@ import translate  # noqa: E402  (the catalogues and the keys the web app uses)
 
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
            'currency': '', 'temperature': 'auto', 'theme': 'auto', 'showCrypto': True, 'hideAnimation': False, 'hideApps': [],
-           'shelfApps': [], 'drawerFirst': False, 'openPicksIn': 'apps', 'clockFormat': 'auto'}
+           'shelfApps': [], 'drawerFirst': False, 'openPicksIn': 'apps', 'clockFormat': 'auto',
+           'homeStyle': 'freemytv', 'auroraVariant': 'sala', 'auroraFeed': ''}
 
 
 def config_from_args(args):
@@ -76,6 +77,10 @@ def read_config(path):
         'openPicksIn': 'nuvio' if values.get('open_picks_in', '').strip().lower() == 'nuvio' else 'apps',
         # 24 or 12 forces the clock; auto follows the language's catalogue.
         'clockFormat': values.get('clock_format', '').strip() if values.get('clock_format', '').strip() in ('24', '12') else 'auto',
+        # Lima: ToroHuar's Aurora home (web/aurora.js) in place of the usual one, its layout, and where its data comes from.
+        'homeStyle': 'aurora' if values.get('home_style', '').strip().lower() == 'aurora' else 'freemytv',
+        'auroraVariant': 'cuarto' if values.get('aurora_variant', '').strip().lower() == 'cuarto' else 'sala',
+        'auroraFeed': values.get('aurora_feed', '').strip(),
     }
 
 
@@ -103,6 +108,17 @@ def files(config, made_by):
             continue
         with open(os.path.join(web, name), 'rb') as f:
             out[name] = f.read()
+    # Aurora's sample data and its pictures are personal: they live in aurora.local/, out of git, and only a local
+    # build carries them (aurora/ in the app, the data in CONFIG.auroraSample).
+    local = os.path.join(ROOT, 'aurora.local')
+    if config.get('homeStyle') == 'aurora' and os.path.isdir(local):
+        config = dict(config)
+        for name in sorted(os.listdir(local)):
+            with open(os.path.join(local, name), 'rb') as f:
+                if name == 'ejemplo.json':
+                    config['auroraSample'] = json.loads(f.read().decode('utf-8'))
+                else:
+                    out['aurora/' + name] = f.read()
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:

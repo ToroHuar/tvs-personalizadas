@@ -1,0 +1,210 @@
+/* Aurora: ToroHuar's own home screen (Lima, the LG in the living room and the TV in his room), approved as
+   maquetas-lima/v2/aurora-lg.png and aurora-tv.png. Black, Aurora's core in the middle, his numbers around it.
+   Same rules as the rest of web/: no custom properties, no grid, no backdrop-filter. At dpr 2 (LG at 4K) nothing that
+   moves has a shadow or a blur: the core turns as fixed layers (transform), the focus moves with transform and opacity.
+   Curves, as on the parents' TV: FUNDE (.45,.05,.25,1), SUBE (.22,1,.36,1), BAJA (.55,0,1,.45), FOCO (.2,.8,.2,1). */
+
+@font-face { font-family: Michroma; src: url(fonts/Michroma.woff2) format('woff2'); }
+@font-face { font-family: Saira; src: url(fonts/Saira-100.woff2) format('woff2'); font-weight: 100; }
+@font-face { font-family: Saira; src: url(fonts/Saira-200.woff2) format('woff2'); font-weight: 200; }
+@font-face { font-family: Saira; src: url(fonts/Saira-300.woff2) format('woff2'); font-weight: 300; }
+@font-face { font-family: Saira; src: url(fonts/Saira-400.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Saira; src: url(fonts/Saira-500.woff2) format('woff2'); font-weight: 500; }
+@font-face { font-family: PlexMono; src: url(fonts/PlexMono-300.woff2) format('woff2'); font-weight: 300; }
+@font-face { font-family: PlexMono; src: url(fonts/PlexMono-400.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: PlexMono; src: url(fonts/PlexMono-500.woff2) format('woff2'); font-weight: 500; }
+
+html.aurora, html.aurora body { background: #000; margin: 0; overflow: hidden; }
+html.aurora #stage { display: none; }
+
+#aurora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000;
+  font-family: Saira, sans-serif; color: #e4f5ff; -webkit-font-smoothing: antialiased;
+  -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+#aurora * { box-sizing: border-box; margin: 0; padding: 0; }
+#aurora .ab { position: absolute; }
+#aurora .etq { font-family: Michroma, sans-serif; text-transform: uppercase; letter-spacing: .2em; word-spacing: .35em;
+  font-size: 17px; color: #a3c3d8; white-space: nowrap; }
+#aurora .num { font-family: PlexMono, monospace; }
+
+/* ---------- background: pure black, only the core's light ---------- */
+#aurora .luz { width: 1500px; height: 1500px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(79,216,255,.10), rgba(79,216,255,.035) 45%, rgba(79,216,255,0) 100%); }
+#aurora .rejilla { left: 0; top: 0; width: 1920px; height: 1080px;
+  background-image: linear-gradient(rgba(79,216,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(79,216,255,.05) 1px, transparent 1px);
+  background-size: 48px 48px; }
+#aurora .horizonte { height: 1px;
+  background: linear-gradient(90deg, rgba(79,216,255,0), rgba(79,216,255,.22) 30%, rgba(191,239,255,.35) 50%, rgba(79,216,255,.22) 70%, rgba(79,216,255,0)); }
+
+/* The core: a still base and rings that turn on their own layers. */
+#aurora .nucleo canvas { position: absolute; left: 0; top: 0; width: 640px; height: 640px; will-change: transform; }
+#aurora .gira-a { -webkit-animation: au-gira 90s linear infinite; animation: au-gira 90s linear infinite; }
+#aurora .gira-b { -webkit-animation: au-gira 140s linear infinite reverse; animation: au-gira 140s linear infinite reverse; }
+#aurora .gira-c { -webkit-animation: au-gira 60s linear infinite; animation: au-gira 60s linear infinite; }
+#aurora .gira-d { -webkit-animation: au-gira 220s linear infinite reverse; animation: au-gira 220s linear infinite reverse; }
+#aurora .barrido { -webkit-animation: au-gira 12s linear infinite; animation: au-gira 12s linear infinite; }
+#aurora .latido { will-change: opacity; -webkit-animation: au-late 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate;
+  animation: au-late 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+@-webkit-keyframes au-gira { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+@keyframes au-gira { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@-webkit-keyframes au-late { from { opacity: .55; } to { opacity: 1; } }
+@keyframes au-late { from { opacity: .55; } to { opacity: 1; } }
+/* Behind another app nobody sees it: nothing turns. */
+#aurora.quieto .nucleo canvas, #aurora.quieto .estado i { -webkit-animation-play-state: paused; animation-play-state: paused; }
+
+/* ---------- header ---------- */
+#aurora .cab { left: 84px; top: 54px; }
+#aurora .estado { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; color: #4fd8ff; }
+#aurora .estado i { display: block; width: 9px; height: 9px; border-radius: 50%; background: #4fd8ff; margin-right: 14px;
+  will-change: opacity; -webkit-animation: au-late 2.6s cubic-bezier(.45,.05,.25,1) infinite alternate;
+  animation: au-late 2.6s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#aurora .estado .donde { color: #6f8ca2; }
+#aurora .estado .ej { color: #ffb341; margin-left: .6em; }
+#aurora .saludo { font-weight: 200; font-size: 82px; line-height: 1.02; letter-spacing: -.005em; margin-top: 10px; white-space: nowrap; }
+#aurora .saludo b { font-weight: 300; color: #bfefff; text-shadow: 0 0 22px rgba(79,216,255,.55); }
+#aurora .dice { font-weight: 300; font-size: 28px; color: #a3c3d8; margin-top: 10px; white-space: nowrap; }
+#aurora .dice b { font-weight: 400; color: #e4f5ff; }
+#aurora .reloj { right: 84px; top: 40px; text-align: right; }
+#aurora .hora { font-weight: 100; font-size: 118px; line-height: .9; letter-spacing: -.01em; color: #f1faff; text-shadow: 0 0 30px rgba(79,216,255,.25); }
+#aurora .hora small { font-family: PlexMono, monospace; font-weight: 400; font-size: 30px; color: #4fd8ff; letter-spacing: 0; margin-left: 6px; }
+#aurora .fecha { font-family: PlexMono, monospace; font-size: 23px; color: #a3c3d8; margin-top: 8px; letter-spacing: .04em; white-space: nowrap; }
+#aurora .fecha .s { color: #6f8ca2; margin: 0 10px; }
+
+/* ---------- satellites: his numbers around the core ---------- */
+#aurora .sat { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+#aurora .sat .pt { position: relative; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #4fd8ff;
+  -webkit-flex: none; flex: none; margin-right: 16px; box-shadow: 0 0 10px rgba(79,216,255,.4); }
+#aurora .sat .pt:after { content: ""; position: absolute; left: 4px; top: 4px; right: 4px; bottom: 4px; border-radius: 50%; background: #4fd8ff; }
+#aurora .sat.oro .pt { border-color: #d9c18f; box-shadow: 0 0 0 12px rgba(217,193,143,.08), 0 0 0 13px rgba(217,193,143,.45), 0 0 18px rgba(217,193,143,.45); }
+#aurora .sat.oro .pt:after { background: #d9c18f; }
+#aurora .sat.oro .red { color: #d9c18f; }
+#aurora .sat .t { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+#aurora .sat .red { font-family: Michroma, sans-serif; font-size: 14px; letter-spacing: .16em; color: #a3c3d8; text-transform: uppercase; white-space: nowrap; }
+#aurora .sat .v { font-family: PlexMono, monospace; font-size: 38px; font-weight: 300; color: #f1faff; line-height: 1.05; white-space: nowrap; margin-top: 2px; }
+#aurora .sat .v em { font-style: normal; font-family: Saira, sans-serif; font-weight: 300; font-size: 22px; color: #a3c3d8; margin-left: 10px; letter-spacing: .01em; }
+#aurora .sat .d { font-family: PlexMono, monospace; font-size: 18px; color: #5cf2c2; white-space: nowrap; margin-top: 2px; }
+#aurora .sat .d.q { color: #6f8ca2; }
+#aurora .sat.izq { -webkit-flex-direction: row-reverse; flex-direction: row-reverse; text-align: right; }
+#aurora .sat.izq .pt { margin-right: 0; margin-left: 16px; }
+#aurora .sat.izq .t { -webkit-align-items: flex-end; align-items: flex-end; }
+#aurora svg.guias { left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
+
+/* ---------- glass panels with a chamfer ---------- */
+#aurora .panel { padding: 20px 28px 16px; width: 574px; }
+#aurora .panel .fondo { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(158deg, rgba(79,216,255,.075), rgba(10,34,56,.30) 38%, rgba(3,12,22,.46));
+  -webkit-clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px);
+  clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+#aurora .panel .fondo:after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(79,216,255,.06), rgba(79,216,255,0) 30%); }
+#aurora svg.borde { position: absolute; left: 0; top: 0; overflow: visible; }
+#aurora .panel > .c { position: relative; }
+#aurora .cab-p { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between;
+  -webkit-align-items: baseline; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid rgba(18,80,122,.9); margin-bottom: 6px; }
+#aurora .cab-p .etq { font-size: 18px; color: #e4f5ff; }
+#aurora .p-redes .cab-p .etq { color: #ef7de8; }
+#aurora .p-radar .cab-p .etq { color: #a493ff; }
+#aurora .cab-p .meta { font-family: PlexMono, monospace; font-size: 18px; color: #6f8ca2; white-space: nowrap; }
+
+#aurora .pend { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid rgba(18,80,122,.5); }
+#aurora .pend:last-child { border-bottom: 0; padding-bottom: 0; }
+#aurora .pend .m { width: 12px; height: 12px; margin: 11px 16px 0 0; -webkit-flex: none; flex: none; border: 1.5px solid #4fd8ff;
+  -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+#aurora .pend .m.r { background: #ff5a66; border-color: #ff5a66; -webkit-transform: none; transform: none; }
+#aurora .pend .m.a { border-color: #ffb341; }
+#aurora .pend .x { -webkit-flex: 1; flex: 1; min-width: 0; }
+#aurora .pend .ti { font-size: 26px; font-weight: 400; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurora .pend .su { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between;
+  -webkit-align-items: center; align-items: center; margin-top: 4px; }
+#aurora .pend .su span:first-child { font-size: 20px; font-weight: 300; color: #a3c3d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 14px; }
+#aurora .chip { font-family: Michroma, sans-serif; font-size: 13px; letter-spacing: .18em; padding: 6px 10px 5px; border: 1px solid; white-space: nowrap;
+  -webkit-flex: none; flex: none; -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+#aurora .chip.r { color: #ff5a66; background: rgba(255,90,102,.1); }
+#aurora .chip.h { color: #bfefff; background: rgba(79,216,255,.08); }
+#aurora .chip.a { color: #ffb341; background: rgba(255,179,65,.1); }
+
+#aurora .vid { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 9px 0; }
+#aurora .vid + .vid { border-top: 1px solid rgba(18,80,122,.5); }
+#aurora .vid .mini { position: relative; width: 104px; height: 58px; -webkit-flex: none; flex: none; margin-right: 18px;
+  background: #06121e center / cover no-repeat; border: 1px solid rgba(79,216,255,.35); }
+#aurora .vid .mini:after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.55)); }
+#aurora .vid .mini b { position: absolute; right: 5px; bottom: 4px; z-index: 1; font-family: PlexMono, monospace; font-weight: 400; font-size: 13px; color: #fff; }
+#aurora .vid .x { -webkit-flex: 1; flex: 1; min-width: 0; }
+#aurora .vid .ti { font-size: 24px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurora .vid .su { font-family: PlexMono, monospace; font-size: 18px; color: #a3c3d8; margin-top: 4px; white-space: nowrap; }
+#aurora .vid .su .up { color: #5cf2c2; margin-left: 8px; }
+
+#aurora .noti { padding: 8px 0; }
+#aurora .noti + .noti { border-top: 1px solid rgba(18,80,122,.5); }
+#aurora .noti .k { font-family: Michroma, sans-serif; font-size: 13px; letter-spacing: .2em; color: #a493ff; text-transform: uppercase; }
+#aurora .noti .k.mp { color: #4fd8ff; }
+#aurora .noti .ti { font-size: 24px; font-weight: 300; line-height: 1.25; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- the row of apps and inputs ---------- */
+#aurora .apps { top: 884px; width: 1138px; height: 112px; }
+#aurora .app { position: absolute; top: 0; height: 112px; will-change: transform;
+  -webkit-transition: -webkit-transform 300ms cubic-bezier(.2,.8,.2,1); transition: transform 300ms cubic-bezier(.2,.8,.2,1); }
+#aurora .app .f { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(160deg, rgba(79,216,255,.07), rgba(6,18,30,.85) 45%, rgba(2,7,12,.95));
+  -webkit-clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+#aurora .app .b { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: .3;
+  -webkit-clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+/* The focused look sits on its own layer and only fades: nothing is repainted while the focus moves. */
+#aurora .app .on { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; will-change: opacity;
+  -webkit-transition: opacity 300ms cubic-bezier(.2,.8,.2,1); transition: opacity 300ms cubic-bezier(.2,.8,.2,1); }
+#aurora .app .on .f2 { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(160deg, rgba(79,216,255,.28), rgba(10,40,64,.92) 40%, rgba(3,14,24,.98));
+  -webkit-clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+#aurora .app .on .glow { position: absolute; left: -30px; right: -30px; top: 60%; height: 90px;
+  background: radial-gradient(closest-side, rgba(79,216,255,.35), rgba(79,216,255,0)); }
+#aurora .app.foco .on { opacity: 1; }
+#aurora .app .lg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; color: #fff; }
+#aurora .app .lg img { display: block; margin: 0 6px; }
+#aurora .app .lg .w { font-family: Saira, sans-serif; font-weight: 500; font-size: 25px; line-height: 1.02; letter-spacing: .005em;
+  text-align: center; margin: 0 6px; overflow: hidden; max-height: 52px; }
+#aurora .app .glifo { display: block; margin: 0 6px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+#aurora .app.apagada .lg { opacity: .45; }
+
+#aurora .foco-cap { top: 1012px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .22em; color: #bfefff; white-space: nowrap; will-change: transform;
+  -webkit-transition: -webkit-transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms cubic-bezier(.2,.8,.2,1);
+  transition: transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms cubic-bezier(.2,.8,.2,1); }
+#aurora .foco-cap i { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 11px solid #4fd8ff; margin-right: 14px; }
+#aurora .foco-cap .s { color: #6f8ca2; margin-left: .6em; }
+
+#aurora .pie { top: 1010px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  font-family: Michroma, sans-serif; font-size: 17px; letter-spacing: .2em; color: #a3c3d8; }
+#aurora.hecho .pie.sube { -webkit-transition: opacity 300ms cubic-bezier(.2,.8,.2,1); transition: opacity 300ms cubic-bezier(.2,.8,.2,1); }
+#aurora .pie kbd { font-family: PlexMono, monospace; font-size: 18px; color: #e4f5ff; border: 1px solid #12507a; padding: 3px 10px; min-width: 36px; text-align: center; margin-right: 12px; }
+#aurora .pie .sep { width: 26px; }
+
+/* ---------- all apps: a sheet over the screen ---------- */
+#aurora .todas { left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0,4,9,.975); opacity: 0; visibility: hidden; will-change: opacity;
+  -webkit-transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms;
+  transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms; }
+#aurora .todas.abierta { opacity: 1; visibility: visible;
+  -webkit-transition: opacity 320ms cubic-bezier(.22,1,.36,1); transition: opacity 320ms cubic-bezier(.22,1,.36,1); }
+#aurora .todas h2 { position: absolute; left: 120px; top: 90px; font-family: Michroma, sans-serif; font-weight: 400; font-size: 24px;
+  letter-spacing: .24em; color: #4fd8ff; text-transform: uppercase; }
+#aurora .todas .rejilla-apps { position: absolute; left: 120px; top: 170px; width: 1680px; height: 860px; overflow: hidden; }
+#aurora .todas .mover { position: absolute; left: 0; top: 0; width: 1680px; will-change: transform;
+  -webkit-transition: -webkit-transform 320ms cubic-bezier(.2,.8,.2,1); transition: transform 320ms cubic-bezier(.2,.8,.2,1); }
+#aurora .todas .app { width: 300px; }
+
+/* ---------- welcome: out of the black, as on the parents' TV ---------- */
+#aurora .entra { opacity: 0; }
+#aurora.listo .entra { opacity: 1; -webkit-transition: opacity 1400ms cubic-bezier(.45,.05,.25,1); transition: opacity 1400ms cubic-bezier(.45,.05,.25,1); }
+#aurora .sube { opacity: 0; -webkit-transform: translateY(18px); transform: translateY(18px); }
+#aurora.listo .sube { opacity: 1; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 1200ms cubic-bezier(.22,1,.36,1), -webkit-transform 1200ms cubic-bezier(.22,1,.36,1);
+  transition: opacity 1200ms cubic-bezier(.22,1,.36,1), transform 1200ms cubic-bezier(.22,1,.36,1); }
+#aurora .nucleo { opacity: 0; -webkit-transform: scale(.94); transform: scale(.94); }
+#aurora.listo .nucleo { opacity: 1; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 1600ms cubic-bezier(.45,.05,.25,1), -webkit-transform 2200ms cubic-bezier(.22,1,.36,1);
+  transition: opacity 1600ms cubic-bezier(.45,.05,.25,1), transform 2200ms cubic-bezier(.22,1,.36,1); }
+/* After the welcome the delays go, so a later change isn't late. */
+#aurora.hecho .entra, #aurora.hecho .sube, #aurora.hecho .nucleo { -webkit-transition: none; transition: none; }

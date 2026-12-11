@@ -1,0 +1,720 @@
+/* Aurora: ToroHuar's own home screen for the LG in the living room (and later the TV in his room).
+ *
+ * Taken over from Free My TV's home when config.properties says home_style=aurora (index.html loads this instead of
+ * home.js). Approved design: maquetas-lima/v2/aurora-lg.png (sala) and aurora-tv.png (cuarto), in the tasks repo.
+ * What it shows comes from a JSON the Razer serves on the home network (aurora_feed=http://...): his numbers, his
+ * pending tasks, his videos and the news, already without any money amounts. Without it, sample data, said on screen.
+ * ES5 only, like the rest of web/. Everything that moves moves with transform or opacity, on its own layer. */
+(function () {
+  'use strict';
+
+  var C = window.CONFIG || {};
+  var SALA = (C.auroraVariant || 'sala') !== 'cuarto';
+  var FEED_KEY = 'aurora.feed';
+  var EVERY = 120000;   // the Razer refreshes every 2 minutes
+
+  // The curves of the parents' TV (estilo-papas-lima.md, 4.1).
+  var WELCOME_MS = 4200;
+
+  // Until the Razer's feed answers: the sample built in from aurora.local/ejemplo.json (kept out of git: it is
+  // personal), or this neutral one.
+  var EJEMPLO = C.auroraSample || {
+    dice: 'Aquí va **lo que te toca hoy**.',
+    redes: [
+      {red: 'YouTube', v: 0, em: 'suscriptores', d: 'sin datos'},
+      {red: 'YouTube · 7 días', v: 0, em: 'vistas', d: 'sin datos'},
+      {red: 'Instagram', v: 0, em: 'seguidores', d: 'sin datos'},
+      {red: 'itch.io', v: 0, em: 'visitas', d: 'sin datos', oro: true},
+      {red: 'Tu juego', v: 0, em: 'partidas', d: 'sin datos'},
+      {red: 'TikTok · 7 días', v: 0, em: 'vistas', d: 'sin datos', q: true}
+    ],
+    pendientes: {meta: 'Baton', items: [{ti: 'Sin pendientes todavía', su: 'llegan de la Razer', tipo: 'toca'}]},
+    videos: {meta: 'YouTube', items: []},
+    noticias: {meta: 'Radar · Mundo y Perú', items: []}
+  };
+  EJEMPLO.ejemplo = true;
+
+  // MARK: - Small helpers
+
+  function el(tag, cls, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function at(e, x, y) { e.style.left = x + 'px'; e.style.top = y + 'px'; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  /** "a **b** c" → escaped, with <b> for the starred parts. */
+  function marked(s) { return esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'); }
+  function thousands(n) {
+    if (typeof n !== 'number') return esc(n);
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function move(e, x, y, s) {
+    var t = 'translate(' + (x || 0) + 'px,' + (y || 0) + 'px)' + (s && s !== 1 ? ' scale(' + s + ')' : '');
+    e.style.webkitTransform = e.style.transform = t;
+  }
+  function rgba(hex, a) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return 'rgba(79,216,255,' + a + ')';
+    return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')';
+  }
+
+  // MARK: - The stage
+
+  // The usual home's stylesheet would reach into ours (.panel, .app, body colors): off while Aurora is the home.
+  var links = document.getElementsByTagName('link');
+  for (var li = 0; li < links.length; li++) if (/home\.css$/.test(links[li].getAttribute('href') || '')) links[li].disabled = true;
+  document.documentElement.className += ' aurora';
+  var root = el('div', '', document.body);
+  root.id = 'aurora';
+
+  function fit() {
+    var s = TV.name !== 'browser' ? window.innerWidth / 1920 : Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    root.style.webkitTransform = root.style.transform = s === 1 ? '' : 'scale(' + s + ')';
+  }
+  fit();
+  window.addEventListener('resize', fit);
+
+  // Where the core sits: right in the living room (the panels on the left), left in his room.
+  var N = SALA ? {x: 1262, y: 548, d: 640} : {x: 646, y: 548, d: 640};
+
+  var luz = el('div', 'ab luz entra', root);
+  at(luz, N.x - 750, N.y - 750);
+  var rej = el('div', 'ab rejilla entra', root);
+  var mask = 'radial-gradient(520px 420px at ' + N.x + 'px ' + N.y + 'px,#000 0%,rgba(0,0,0,.35) 55%,transparent 100%)';
+  rej.style.webkitMaskImage = mask;
+  rej.style.maskImage = mask;
+  var hor = el('div', 'ab horizonte entra', root);
+  hor.style.top = N.y + 'px';
+  hor.style.left = (SALA ? 660 : 0) + 'px';
+  hor.style.right = (SALA ? 0 : 660) + 'px';
+
+  // MARK: - Aurora's core, in layers
+  //
+  // Aurora's own drawing (src/app/presencia/presencia.ts of Dashboard ToroHuar: colors, radii, rings, ticks, sweep,
+  // core and particles with seed 11), split so each ring is a fixed picture that only turns: no canvas is redrawn
+  // while it moves. Drawn at twice its size, for the LG's 4K.
+
+  var nuc = el('div', 'ab nucleo', root);
+  at(nuc, N.x - N.d / 2, N.y - N.d / 2);
+  nuc.style.width = nuc.style.height = N.d + 'px';
+
+  var TAU = Math.PI * 2;
+  var HOLO = [79, 216, 255], HIELO = [191, 239, 255], LINEA = [18, 80, 122];
+  var PX = N.d * 2;                       // canvas pixels for the whole core
+  var R = PX * 0.48, U = Math.max(0.75, PX / 420), L = 1.08;
+
+  function col(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
+
+  /** A layer of the core: a canvas just big enough for radius r (canvas pixels), centered on the core. */
+  function layer(r, cls) {
+    var size = Math.ceil(r * 2 + 24 * U);
+    var c = el('canvas', cls || '', nuc);
+    c.width = c.height = size;
+    var css = size / 2;
+    c.style.width = c.style.height = css + 'px';
+    at(c, N.d / 2 - css / 2, N.d / 2 - css / 2);
+    var ctx = c.getContext('2d');
+    ctx.globalCompositeOperation = 'lighter';
+    return {ctx: ctx, cx: size / 2, cy: size / 2};
+  }
+  function arc(g, r, a0, a1, c, al, w, glow) {
+    var ctx = g.ctx;
+    ctx.beginPath();
+    ctx.arc(g.cx, g.cy, r, a0, a1);
+    if (glow !== false) { ctx.strokeStyle = col(c, al * 0.14); ctx.lineWidth = w * 5; ctx.stroke(); }
+    ctx.strokeStyle = col(c, al);
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
+  function ticks(g, r1, r2, n, turn, c, al, w, every, rLong) {
+    var ctx = g.ctx;
+    ctx.beginPath();
+    for (var i = 0; i < n; i++) {
+      var a = turn + i * TAU / n, ra = every && i % every === 0 ? rLong : r2;
+      ctx.moveTo(g.cx + Math.cos(a) * r1, g.cy + Math.sin(a) * r1);
+      ctx.lineTo(g.cx + Math.cos(a) * ra, g.cy + Math.sin(a) * ra);
+    }
+    ctx.strokeStyle = col(c, al);
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
+
+  function drawCore() {
+    var f = SALA ? {a: 2.1, b: 0.3, c: 3.4, d: 0.4, e: 0.9, sweep: 2.2} : {a: 0.62, b: 0.3, c: 1.05, d: 0.4, e: 0.18, sweep: -1.05};
+    var g, i;
+
+    // Still: the halo, the inner hairlines and the particles.
+    g = layer(R);
+    var halo = g.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, R);
+    halo.addColorStop(0, col(HOLO, 0.2 * L)); halo.addColorStop(0.32, col(HOLO, 0.06 * L)); halo.addColorStop(1, col(HOLO, 0));
+    g.ctx.fillStyle = halo;
+    g.ctx.fillRect(0, 0, g.cx * 2, g.cy * 2);
+    arc(g, R * 0.72, 0, TAU, LINEA, 0.9 * L, U * 0.8, false);
+    arc(g, R * 0.33, 0, TAU, HIELO, 0.42 * L, U, false);
+    arc(g, R * 0.225, 0, TAU, HIELO, 0.3 * L, U * 0.8, false);
+
+    // The particles turn very slowly, on their own.
+    var gp = layer(R * 0.98, 'gira-d');
+    var seed = 11;
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (i = 0; i < 90; i++) {
+      var pr = 0.26 + rnd() * 0.7, pa = rnd() * TAU, pv = (rnd() - 0.5) * 0.14, pt = 0.5 + rnd() * 1.1, pf = rnd() * TAU, prf = 0.5 + rnd() * 1.6;
+      var a = pa + 2.1 * pv, x = gp.cx + Math.cos(a) * pr * R, y = gp.cy + Math.sin(a) * pr * R;
+      var shine = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(2.1 * prf + pf));
+      gp.ctx.fillStyle = col(pr > 0.7 ? HOLO : HIELO, 0.55 * shine * L);
+      gp.ctx.beginPath(); gp.ctx.arc(x, y, pt * U, 0, TAU); gp.ctx.fill();
+    }
+
+    // The sweep: a soft wedge of light going round.
+    if (g.ctx.createConicGradient) {
+      var gs = layer(R * 0.9, 'barrido');
+      var cone = gs.ctx.createConicGradient(f.sweep, gs.cx, gs.cy);
+      cone.addColorStop(0, col(HOLO, 0)); cone.addColorStop(0.86, col(HOLO, 0));
+      cone.addColorStop(0.995, col(HOLO, 0.09 * L)); cone.addColorStop(1, col(HOLO, 0));
+      gs.ctx.fillStyle = cone;
+      gs.ctx.beginPath(); gs.ctx.arc(gs.cx, gs.cy, R * 0.9, 0, TAU); gs.ctx.fill();
+    }
+
+    // Outer ring with its ticks and four bright marks.
+    g = layer(R, 'gira-d');
+    arc(g, R * 0.985, 0, TAU, HOLO, 0.16 * L, U * 0.8, false);
+    ticks(g, R * 0.985, R * 0.955, 90, f.e, HOLO, 0.32 * L, U * 0.8, 15, R * 0.925);
+    for (i = 0; i < 4; i++) arc(g, R * 0.985, f.e + i * TAU / 4 - 0.05, f.e + i * TAU / 4 + 0.05, HIELO, 0.75 * L, U * 2);
+
+    // Dotted ring, the other way.
+    g = layer(R * 0.86, 'gira-b');
+    g.ctx.setLineDash([2 * U, 5 * U]);
+    arc(g, R * 0.86, -f.d, -f.d + TAU, HOLO, 0.34 * L, U, false);
+    g.ctx.setLineDash([]);
+
+    // The middle ring's two arcs and the fine ticks inside it.
+    g = layer(R * 0.72, 'gira-a');
+    arc(g, R * 0.72, f.c, f.c + 1.15, HOLO, 0.9 * L, U * 1.6);
+    arc(g, R * 0.72, f.c + Math.PI, f.c + Math.PI + 0.5, HIELO, 0.75 * L, U * 1.6);
+    g = layer(R * 0.6, 'gira-b');
+    ticks(g, R * 0.6, R * 0.575, 120, -f.b, HOLO, 0.4 * L, U * 0.7, 10, R * 0.55);
+
+    // The three bright arcs closest to the core.
+    g = layer(R * 0.46, 'gira-c');
+    for (i = 0; i < 3; i++) {
+      var a0 = f.a + i * TAU / 3;
+      arc(g, R * 0.46, a0, a0 + TAU / 3 - 0.42, HOLO, 0.8 * L, U * 2.6);
+      arc(g, R * 0.46, a0 + TAU / 3 - 0.3, a0 + TAU / 3 - 0.24, HIELO, 0.8 * L, U * 2.6, false);
+    }
+
+    // The core itself, breathing.
+    var rc = R * 0.165;
+    g = layer(rc * 2.6, 'latido');
+    var shine2 = g.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, rc * 2.6);
+    shine2.addColorStop(0, col(HOLO, 0.55 * L)); shine2.addColorStop(0.38, col(HOLO, 0.16 * L)); shine2.addColorStop(1, col(HOLO, 0));
+    g.ctx.fillStyle = shine2;
+    g.ctx.beginPath(); g.ctx.arc(g.cx, g.cy, rc * 2.6, 0, TAU); g.ctx.fill();
+    var core = g.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, rc);
+    core.addColorStop(0, col([235, 250, 255], 0.95 * L)); core.addColorStop(0.42, col(HIELO, 0.7 * L));
+    core.addColorStop(0.78, col(HOLO, 0.32 * L)); core.addColorStop(1, col(HOLO, 0));
+    g.ctx.fillStyle = core;
+    g.ctx.beginPath(); g.ctx.arc(g.cx, g.cy, rc, 0, TAU); g.ctx.fill();
+  }
+  drawCore();
+
+  // MARK: - Header and clock
+
+  var cab = el('header', 'ab cab sube', root);
+  var estado = el('div', 'estado etq', cab);
+  var saludo = el('h1', 'saludo', cab);
+  var dice = el('p', 'dice', cab);
+  var reloj = el('div', 'ab reloj sube', root);
+  var hora = el('div', 'hora', reloj);
+  var fecha = el('div', 'fecha', reloj);
+
+  var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var weather = null;   // {t, words}
+  var feed = null, feedAt = 0, feedFailed = false;
+
+  function two(n) { return n < 10 ? '0' + n : '' + n; }
+  function greeting(h) { return h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches'; }
+
+  var lastMinute = -1;
+  function tick() {
+    var d = new Date();
+    var m = d.getHours() * 60 + d.getMinutes();
+    hora.innerHTML = two(d.getHours()) + ':' + two(d.getMinutes()) + '<small>:' + two(d.getSeconds()) + '</small>';
+    if (m === lastMinute) return;
+    lastMinute = m;
+    saludo.innerHTML = greeting(d.getHours()) + ', <b>ToroHuar</b>';
+    var parts = [DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]];
+    var city = C.city || '';
+    if (city || weather) parts.push((city + (weather ? ' ' + Math.round(weather.t) + ' °C' : '')).replace(/^ /, ''));
+    if (weather && weather.words) parts.push(weather.words);
+    fecha.innerHTML = parts.map(esc).join('<span class="s">·</span>');
+    renderEstado();
+  }
+
+  function renderEstado() {
+    var h = '<i></i>Aurora · en calma<span class="donde">&nbsp;· ' + (SALA ? 'LG de la sala' : 'TV del cuarto') + '</span>';
+    if (!feed || feed.ejemplo) h += '<span class="ej">· datos de ejemplo</span>';
+    else if (feedFailed && feedAt) { var t = new Date(feedAt); h += '<span class="ej">· datos de las ' + two(t.getHours()) + ':' + two(t.getMinutes()) + '</span>'; }
+    estado.innerHTML = h;
+  }
+
+  // Open-Meteo's WMO codes, in words.
+  function sky(code, day) {
+    if (code === 0) return day ? 'despejado' : 'noche clara';
+    if (code <= 2) return 'parcialmente nublado';
+    if (code === 3) return 'nublado';
+    if (code === 45 || code === 48) return 'neblina';
+    if (code >= 51 && code <= 57) return 'garúa';
+    if (code >= 61 && code <= 67) return 'lluvia';
+    if (code >= 71 && code <= 77) return 'nieve';
+    if (code >= 80 && code <= 82) return 'chubascos';
+    if (code >= 95) return 'tormenta';
+    return '';
+  }
+  function get(url, done) {
+    var x = new XMLHttpRequest();
+    x.open('GET', url, true);
+    x.timeout = 15000;
+    x.onload = function () {
+      var j = null;
+      if (x.status >= 200 && x.status < 300) { try { j = JSON.parse(x.responseText); } catch (e) {} }
+      done(j);
+    };
+    x.onerror = x.ontimeout = function () { done(null); };
+    x.send();
+  }
+  function loadWeather() {
+    var lat = C.latitude || '-12.0464', lon = C.longitude || '-77.0428';
+    get('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+        '&current=temperature_2m,weather_code,is_day&timezone=auto', function (j) {
+      if (!j || !j.current) return;
+      weather = {t: j.current.temperature_2m, words: sky(j.current.weather_code, j.current.is_day)};
+      lastMinute = -1;
+      tick();
+    });
+  }
+
+  // MARK: - His numbers around the core
+
+  var sats = el('div', '', root);
+  var guias = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  guias.setAttribute('class', 'ab guias');
+  guias.setAttribute('width', '1920');
+  guias.setAttribute('height', '1080');
+  root.appendChild(guias);
+
+  // Angles from the mockup: three on each side, the dotted ring under each point.
+  var ANG = [202, 180, 158, -22, 0, 22];
+  function renderSats(list) {
+    sats.innerHTML = '';
+    var lines = '';
+    var RS = 264, RL = 342;
+    var zone = SALA ? [678, 1840] : [80, 1234];   // labels never reach the panels' column
+    var side = SALA ? -1 : 1;
+    for (var i = 0; i < list.length && i < ANG.length; i++) {
+      var s = list[i];
+      var a = (side === 1 ? ANG[i] : 180 - ANG[i]) * Math.PI / 180;
+      var px = N.x + Math.cos(a) * RS, py = N.y + Math.sin(a) * RS;
+      var left = Math.cos(a) < 0;
+      var e = el('div', 'ab sat sube' + (left ? ' izq' : '') + (s.oro ? ' oro' : ''), sats);
+      e.innerHTML = '<span class="pt"></span><span class="t"><span class="red">' + esc(s.red) + '</span><span class="v">' +
+          thousands(s.v) + '<em>' + esc(s.em) + '</em></span><span class="d' + (s.q ? ' q' : '') + '">' + esc(s.d) + '</span></span>';
+      var w = e.offsetWidth, h = e.offsetHeight;
+      var lx = N.x + Math.cos(a) * RL;
+      var ly = N.y + Math.sin(a) * (RL - 40);
+      var x0 = left ? lx - w + 9 : lx - 9;
+      x0 = Math.max(zone[0], Math.min(zone[1] - w, x0));
+      lx = left ? x0 + w - 9 : x0 + 9;
+      at(e, x0, ly - h / 2);
+      lines += '<path d="M' + px.toFixed(1) + ' ' + py.toFixed(1) + ' L' + lx.toFixed(1) + ' ' + ly.toFixed(1) +
+          '" stroke="rgba(79,216,255,.45)" stroke-width="1" fill="none"/>' +
+          '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4" fill="#bfefff"/>' +
+          '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="10" fill="none" stroke="rgba(79,216,255,.5)"/>';
+    }
+    guias.innerHTML = lines;
+  }
+
+  // MARK: - Panels
+
+  var paneles = el('div', '', root);
+  var COLX = SALA ? 84 : 1262;
+
+  /** The chamfered outline (k: the chamfer) and its corner marks; `bright` for the focused tile. */
+  function outline(svg, W, H, k, bright) {
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    var c = bright ? 'rgba(79,216,255,.95)' : 'rgba(79,216,255,.42)';
+    var x = '<path d="M' + k + ' .5 H' + (W - 0.5) + ' V' + (H - k) + ' L' + (W - k) + ' ' + (H - 0.5) + ' H.5 V' + k +
+        ' Z" fill="none" stroke="' + c + '" stroke-width="' + (bright ? 2 : 1) + '"/>';
+    var m = bright ? 26 : 16, o = bright ? 9 : 0;
+    x += '<path d="M' + (W - m) + ' ' + (-o) + ' H' + (W + o) + ' V' + (m - o) + '" fill="none" stroke="#bfefff" stroke-width="2"/>';
+    x += '<path d="M' + (-o) + ' ' + (H - m + o) + ' V' + (H + o) + ' H' + (m - o) + '" fill="none" stroke="#bfefff" stroke-width="2"/>';
+    if (bright) {
+      x += '<path d="M' + (k + 6) + ' ' + (-o) + ' L' + (-o) + ' ' + (k + 6) + '" stroke="#bfefff" stroke-width="2"/>' +
+          '<path d="M' + (W + o) + ' ' + (H - k - 6) + ' L' + (W - k - 6) + ' ' + (H + o) + '" stroke="#bfefff" stroke-width="2"/>';
+    }
+    svg.innerHTML = x;
+  }
+  function svgIn(parent, cls) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', cls);
+    parent.appendChild(s);
+    return s;
+  }
+
+  function panel(top, cls, title, meta, html) {
+    var p = el('section', 'ab panel sube ' + cls, paneles);
+    at(p, COLX, top);
+    el('div', 'fondo', p);
+    var s = svgIn(p, 'borde');
+    var c = el('div', 'c', p);
+    c.innerHTML = '<div class="cab-p"><span class="etq">' + esc(title) + '</span><span class="meta">' + esc(meta || '') + '</span></div>' + html;
+    outline(s, p.offsetWidth, p.offsetHeight, 22, false);
+    return top + p.offsetHeight + 14;
+  }
+
+  var CHIP = {hoy: ['r', 'r', 'PARA HOY'], toca: ['', 'h', 'TE TOCA'], afuera: ['a', 'a', 'ESPERA AFUERA']};
+
+  function renderPanels(d) {
+    paneles.innerHTML = '';
+    var y = 226, i, h;
+    if (d.pendientes && d.pendientes.items && d.pendientes.items.length) {
+      h = '';
+      for (i = 0; i < d.pendientes.items.length && i < 3; i++) {
+        var p = d.pendientes.items[i], k = CHIP[p.tipo] || CHIP.toca;
+        h += '<div class="pend"><span class="m ' + k[0] + '"></span><div class="x"><div class="ti">' + esc(p.ti) +
+            '</div><div class="su"><span>' + esc(p.su) + '</span><span class="chip ' + k[1] + '">' + k[2] + '</span></div></div></div>';
+      }
+      y = panel(y, 'p-pend', 'Pendientes', d.pendientes.meta, h);
+    }
+    if (d.videos && d.videos.items && d.videos.items.length) {
+      h = '';
+      for (i = 0; i < d.videos.items.length && i < 2; i++) {
+        var v = d.videos.items[i];
+        h += '<div class="vid"><div class="mini"' + (v.img ? ' style="background-image:url(\'' + esc(v.img) + '\')"' : '') +
+            '><b>' + esc(v.dur || '') + '</b></div><div class="x"><div class="ti">' + esc(v.ti) + '</div><div class="su">' +
+            thousands(v.vistas) + ' vistas' + (v.hoy ? '<span class="up">▲ ' + thousands(v.hoy) + ' hoy</span>' : '') + '</div></div></div>';
+      }
+      y = panel(y, 'p-redes', 'Tus videos', d.videos.meta, h);
+    }
+    if (d.noticias && d.noticias.items && d.noticias.items.length) {
+      h = '';
+      for (i = 0; i < d.noticias.items.length && i < 2; i++) {
+        var n = d.noticias.items[i];
+        h += '<div class="noti"><div class="k' + (n.mp ? ' mp' : '') + '">' + esc(n.k) + '</div><div class="ti">' + esc(n.ti) + '</div></div>';
+      }
+      panel(y, 'p-radar', 'Noticias', d.noticias.meta, h);
+    }
+  }
+
+  function render(d) {
+    dice.innerHTML = marked(d.dice || '');
+    renderSats(d.redes || []);
+    renderPanels(d);
+    renderEstado();
+    if (welcomed) settle();
+  }
+
+  // MARK: - Data from the Razer
+
+  function loadFeed() {
+    if (!C.auroraFeed) {
+      if (!feed) { feed = EJEMPLO; render(feed); }
+      return;
+    }
+    get(C.auroraFeed + (C.auroraFeed.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), function (j) {
+      if (j && j.redes) {
+        feed = j;
+        feedAt = Date.now();
+        feedFailed = false;
+        try { localStorage.setItem(FEED_KEY, JSON.stringify({at: feedAt, feed: j})); } catch (e) {}
+        render(feed);
+      } else {
+        feedFailed = true;
+        if (!feed) {
+          try {
+            var kept = JSON.parse(localStorage.getItem(FEED_KEY) || 'null');
+            if (kept && kept.feed) { feed = kept.feed; feedAt = kept.at; }
+          } catch (e) {}
+          if (!feed) feed = EJEMPLO;
+          render(feed);
+        } else renderEstado();
+      }
+    });
+  }
+
+  // MARK: - The row of apps and inputs
+
+  var fila = el('div', 'ab apps sube', root);
+  var FILA_X = SALA ? 698 : 84;
+  at(fila, FILA_X, 884);
+  var cap = el('div', 'ab foco-cap sube', root);
+  cap.style.left = '0px';
+  var pie = el('div', 'ab pie sube', root);
+  pie.innerHTML = '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>MOVERSE</span><span class="sep"></span><kbd>OK</kbd><span>ABRIR</span>';
+
+  var FAVS = ['youtube.leanback.v4', 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
+  var LOGO = {
+    'youtube.leanback.v4': {b: '#ff0033', img: 'icons/youtube.png', h: 34},
+    'netflix': {b: '#e50914', img: 'icons/netflix.svg', h: 56},
+    'amazon': {b: '#00a8e1', img: 'icons/prime.png', h: 46},
+    'spotify-beehive': {b: '#1ed760', glifo: 'icons/spotify.svg', g: '#1ed760', w: 50, h: 50},
+    'com.disney.disneyplus-prod': {b: '#1a3cff', w2: 'Disney+'}
+  };
+
+  var row = [], focus = 0, sheetOpen = false;
+
+  function tileFor(a, parent, width) {
+    var t = el('div', 'app', parent);
+    t.style.width = width + 'px';
+    el('div', 'f', t);
+    var b = el('div', 'b', t);
+    b.style.background = 'radial-gradient(90% 80% at 50% 120%,' + rgba(a.color || '#4fd8ff', 0.9) + ',' + rgba(a.color || '#4fd8ff', 0) + ' 70%)';
+    var line = svgIn(t, 'borde');
+    var on = el('div', 'on', t);
+    el('div', 'glow', on);
+    el('div', 'f2', on);
+    var bright = svgIn(on, 'borde');
+    var lg = el('div', 'lg', t);
+    var L2 = LOGO[a.id];
+    if (a.kind === 'todas') {
+      var gl = el('span', 'glifo', lg);
+      gl.style.width = gl.style.height = '34px';
+      gl.style.background = '#bfefff';
+      gl.style.webkitMaskImage = gl.style.maskImage = 'url(symbols/apps.png)';
+    } else if (a.kind === 'input') {
+      var gi = el('span', 'glifo', lg);
+      gi.style.width = '22px'; gi.style.height = '31px';
+      gi.style.webkitMaskImage = gi.style.maskImage = 'url(symbols/' + (a.symbol || 'hdmi') + '.png)';
+      el('span', 'w', lg).textContent = a.title;
+    } else if (L2 && L2.img) {
+      var im = el('img', '', lg);
+      im.src = L2.img;
+      im.style.height = L2.h + 'px';
+    } else if (L2 && L2.glifo) {
+      var gg = el('span', 'glifo', lg);
+      gg.style.width = L2.w + 'px'; gg.style.height = L2.h + 'px'; gg.style.background = L2.g;
+      gg.style.webkitMaskImage = gg.style.maskImage = 'url(' + L2.glifo + ')';
+    } else if (a.icon && !L2) {
+      var ic = el('img', '', lg);
+      ic.src = a.icon;
+      ic.style.height = '64px';
+      ic.onerror = function () { lg.innerHTML = '<span class="w">' + esc(a.title) + '</span>'; };
+    } else {
+      el('span', 'w', lg).textContent = (L2 && L2.w2) || a.title;
+    }
+    outline(line, width, 112, 14, false);
+    outline(bright, width, 112, 14, true);
+    return t;
+  }
+
+  function buildRow(apps, inputs) {
+    var byId = {}, i, list = [];
+    for (i = 0; i < apps.length; i++) byId[apps[i].id] = apps[i];
+    var favs = C.shelfApps && C.shelfApps.length ? C.shelfApps : FAVS;
+    for (i = 0; i < favs.length && list.length < 5; i++) {
+      var a = byId[favs[i]];
+      if (a) { list.push({id: a.id, title: a.title, icon: a.icon, color: (LOGO[a.id] && LOGO[a.id].b) || a.color, kind: 'app'}); byId[a.id] = null; }
+    }
+    for (i = 0; i < apps.length && list.length < 5; i++) {
+      if (byId[apps[i].id]) list.push({id: apps[i].id, title: apps[i].title, icon: apps[i].icon, color: apps[i].color, kind: 'app'});
+    }
+    var hdmi = 0;
+    for (i = 0; i < inputs.length && hdmi < 2; i++) {
+      var x = inputs[i];
+      if (x.key === 'live' || !x.connected) continue;
+      list.push({id: x.id, title: x.label || x.key, symbol: x.symbol === 'hdmi' && /switch|ps\d|xbox|play/i.test(x.label || '') ? 'gamepad' : x.symbol,
+        color: '#4fd8ff', kind: 'input'});
+      hdmi++;
+    }
+    list.push({id: 'todas', title: 'Todas las apps', kind: 'todas', color: '#4fd8ff'});
+
+    fila.innerHTML = '';
+    row = [];
+    var gap = 16, small = 96, n = list.length - 1;
+    var w = Math.floor((1138 - small - gap * n) / n);
+    var x0 = 0;
+    for (i = 0; i < list.length; i++) {
+      var width = list[i].kind === 'todas' ? small : w;
+      var t = tileFor(list[i], fila, width);
+      t.style.left = x0 + 'px';
+      row.push({a: list[i], el: t, x: x0, w: width});
+      x0 += width + gap;
+    }
+    allApps = apps;
+    if (focus >= row.length) focus = 0;
+    showFocus();
+  }
+
+  function capText(a) {
+    if (a.kind === 'todas') return 'TODAS LAS APPS';
+    if (a.kind === 'input') return (a.title + '').toUpperCase();
+    return ((LOGO[a.id] && LOGO[a.id].w2) || a.title || '').toUpperCase();
+  }
+
+  function showFocus() {
+    for (var i = 0; i < row.length; i++) {
+      var r = row[i], on = i === focus;
+      r.el.className = 'app' + (on ? ' foco' : '');
+      // The focused tile grows and rises; its neighbours step aside, as in the mockup.
+      move(r.el, on ? 0 : i < focus ? -10 : 10, on ? -8 : 0, on ? 1.05 : 1);
+    }
+    var f = row[focus];
+    if (!f) return;
+    cap.innerHTML = '<i></i>' + esc(capText(f.a)) + '<span class="s">· OK PARA ABRIR</span>';
+    var right = SALA ? 1836 : 1222;
+    var x = Math.min(FILA_X + f.x, right - cap.offsetWidth);
+    move(cap, x, 0);
+    // In the living room the keys sit at the left under the row; the caption takes their place when it reaches them.
+    pie.style.left = (SALA ? FILA_X : 1222 - pie.offsetWidth) + 'px';
+    pie.style.opacity = (x < FILA_X + pie.offsetWidth + 40 && SALA) || (!SALA && x + cap.offsetWidth > 1222 - pie.offsetWidth - 40) ? '0' : '1';
+  }
+
+  function open(a) {
+    if (a.kind === 'todas') { openSheet(); return; }
+    TV.launch(a.id, null, function (ok) { if (!ok) flash(a); });
+  }
+  function flash(a) { estado.querySelector('.donde').textContent = ' · no se pudo abrir ' + a.title; }
+
+  // MARK: - All the apps
+
+  var allApps = [];
+  var sheet = el('div', 'ab todas', root);
+  sheet.innerHTML = '<h2>Todas las apps</h2>';
+  var sheetBox = el('div', 'rejilla-apps', sheet);
+  var mover = el('div', 'mover', sheetBox);
+  var grid = [], gfocus = 0, COLS = 5;
+
+  function openSheet() {
+    mover.innerHTML = '';
+    grid = [];
+    for (var i = 0; i < allApps.length; i++) {
+      var a = {id: allApps[i].id, title: allApps[i].title, icon: allApps[i].icon, color: (LOGO[allApps[i].id] && LOGO[allApps[i].id].b) || allApps[i].color, kind: 'app'};
+      var t = tileFor(a, mover, 300);
+      var x = (i % COLS) * 345, y = Math.floor(i / COLS) * 148 + 12;
+      t.style.left = x + 'px';
+      t.style.top = y + 'px';
+      grid.push({a: a, el: t, y: y});
+    }
+    gfocus = 0;
+    sheetOpen = true;
+    sheet.className = 'ab todas abierta';
+    showGridFocus();
+  }
+  function closeSheet() {
+    sheetOpen = false;
+    sheet.className = 'ab todas';
+  }
+  function showGridFocus() {
+    for (var i = 0; i < grid.length; i++) {
+      var on = i === gfocus;
+      grid[i].el.className = 'app' + (on ? ' foco' : '');
+      move(grid[i].el, 0, on ? -6 : 0, on ? 1.04 : 1);
+    }
+    var g = grid[gfocus];
+    if (!g) return;
+    var shift = Math.max(0, g.y - 148 * 3);
+    move(mover, 0, -shift);
+  }
+
+  // MARK: - Keys
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.keyCode, K = TV.keys;
+    if (sheetOpen) {
+      if (k === K.back || k === 27 || k === 8) closeSheet();
+      else if (k === K.left && gfocus % COLS > 0) gfocus--;
+      else if (k === K.right && gfocus % COLS < COLS - 1 && gfocus < grid.length - 1) gfocus++;
+      else if (k === K.up && gfocus >= COLS) gfocus -= COLS;
+      else if (k === K.down && gfocus + COLS < grid.length) gfocus += COLS;
+      else if (k === K.ok && grid[gfocus]) open(grid[gfocus].a);
+      else return;
+      if (sheetOpen) showGridFocus();
+      e.preventDefault();
+      return;
+    }
+    if (k === K.left && focus > 0) { focus--; showFocus(); }
+    else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); }
+    else if (k === K.ok && row[focus]) open(row[focus].a);
+    else if (k === K.back) TV.back();
+    else return;
+    e.preventDefault();
+  });
+
+  // MARK: - Welcome, and coming back
+
+  var welcomed = false;
+
+  /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
+  function welcome() {
+    var order = [[luz, 0], [rej, 100], [hor, 200], [nuc, 200], [cab, 500], [reloj, 650]];
+    var s = sats.children, p = paneles.children, i;
+    for (i = 0; i < s.length; i++) order.push([s[i], 1000 + i * 90]);
+    for (i = 0; i < p.length; i++) order.push([p[i], 1100 + i * 160]);
+    order.push([fila, 1500], [cap, 1700], [pie, 1700]);
+    for (i = 0; i < order.length; i++) order[i][0].style.webkitTransitionDelay = order[i][0].style.transitionDelay = order[i][1] + 'ms';
+    // Two frames so the starting look is drawn before the change.
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        root.className = 'listo';
+        setTimeout(function () {
+          welcomed = true;
+          for (var j = 0; j < order.length; j++) order[j][0].style.webkitTransitionDelay = order[j][0].style.transitionDelay = '';
+          settle();
+        }, WELCOME_MS);
+      });
+    });
+  }
+  /** After the welcome, whatever is drawn again shows at once. */
+  function settle() {
+    var cls = 'listo hecho' + (document.hidden ? ' quieto' : '');
+    if (root.className !== cls) root.className = cls;
+  }
+
+  function refresh() {
+    loadFeed();
+    loadWeather();
+    TV.apps(function (apps) {
+      TV.inputs(function (inputs) { buildRow(apps || [], inputs || []); });
+    });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (welcomed) settle();
+    if (!document.hidden) { lastMinute = -1; tick(); refresh(); }
+  });
+  document.addEventListener('webOSRelaunch', function () { if (sheetOpen) closeSheet(); refresh(); });
+
+  // Fonts first: the satellites are placed by their measured width.
+  function start() {
+    tick();
+    loadFeed();
+    TV.apps(function (apps) {
+      TV.inputs(function (inputs) {
+        buildRow(apps || [], inputs || []);
+        welcome();
+      });
+    });
+    loadWeather();
+    setInterval(function () { if (!document.hidden) tick(); }, 1000);
+    setInterval(function () { if (!document.hidden) loadFeed(); }, EVERY);
+    setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
+  }
+  var started = false;
+  function go() { if (!started) { started = true; start(); } }
+  try {
+    var FACES = ['14px Michroma', '300 38px PlexMono', '400 18px PlexMono', '300 22px Saira', '200 82px Saira', '400 26px Saira'];
+    var left = FACES.length;
+    for (var f = 0; f < FACES.length; f++) {
+      document.fonts.load(FACES[f]).then(function () { if (--left === 0) go(); }, function () { if (--left === 0) go(); });
+    }
+  } catch (e) {}
+  setTimeout(go, 1500);   // old TVs without document.fonts, or fonts that never answer
+
+  // For the browser preview.
+  window.Aurora = {render: render, refresh: refresh, row: function () { return row; }};
+})();

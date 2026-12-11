@@ -17,3 +17,5 @@ __pycache__/
 # macOS
 .DS_Store
 tools/.i18n-cache.json
+# Aurora: sample data and pictures with personal details (tools/webapp.py)
+aurora.local/
