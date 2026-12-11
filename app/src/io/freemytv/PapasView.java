@@ -69,6 +69,11 @@ final class PapasView extends FrameLayout {
     // ---- the photo change (ronda 5): each photo stays 8 s, the next comes in over it with a 2.6 s fade (Fundido). The
     // mock-up's slow 4 % approach is off: measured on the JVC (2026-12-06), only the fade fits its GPU
     private static final long P = 8000, F = 2600, PRENDE = 1600;
+    /**
+     * Black before the welcome when the TV wakes: the JVC shows its first frame ~0.7 s after resuming us ("Screen on took
+     * 705 ms") and its panel takes a moment more to light; started at once, the fade was over before anyone saw it.
+     */
+    private static final long NEGRO = 1300;
     /** From here down the veil over the photos is solid ink: the photos aren't drawn there (Capa.onDraw). */
     private static final float VISIBLE_H = .80f;
     /** The screensaver (Screensaver): the same photos and change, whole on the screen, with only who is in them. */
@@ -196,7 +201,7 @@ final class PapasView extends FrameLayout {
         encima.leer();
         fotos.refreshIfStale();
         if (!prendido || apagado) encender();
-        else if (SystemClock.uptimeMillis() - encendidoEn > PRENDE + 2000) seguir();
+        else if (SystemClock.uptimeMillis() - encendidoEn > NEGRO + PRENDE + 2000) seguir();
         // else: the TV resumed us twice as it woke (seen on this JVC, 0.4 s apart); the welcome is still playing
         apagado = false;
     }
@@ -226,17 +231,33 @@ final class PapasView extends FrameLayout {
         todas.abrir();
     }
 
-    /** The TV comes on: the first photo comes out of black, then the rest, and the signature writes itself. */
+    /**
+     * The TV comes on: black while the panel lights up (NEGRO), then the first photo comes out of black, then the rest,
+     * and the signature writes itself.
+     */
     private void encender() {
         prendido = true;
         encendidoEn = SystemClock.uptimeMillis();
         main.removeCallbacksAndMessages(null);
+        removeCallbacks(arrancar);
         for (Capa c : capas) c.vaciar();
         invalidate();   // no photo yet: the dark background again
         lista = null;
         listaBmp = null;
         nombre.esconder();
         fecha.esconder();
+        if (!salva) encima.antes();
+        // on this view's queue: the TV pauses and resumes us twice as it wakes, and pause() empties `main`
+        postDelayed(arrancar, apagado && !salva ? NEGRO : 0);
+    }
+
+    private final Runnable arrancar = this::empezar;
+
+    private void empezar() {
+        if (!enFrente) {   // left before it started: the next resume welcomes again
+            prendido = false;
+            return;
+        }
         if (!salva) {
             encima.prender();
             encima.enfocar(0, 0, false);
@@ -799,6 +820,14 @@ final class PapasView extends FrameLayout {
             HomeData.get(getContext()).removeListener(clima);
             if (mueve != null && mueve.isStarted()) mueve.end();   // end() on a finished one would play it again
             if (prende != null && prende.isStarted()) prende.end();
+        }
+
+        /** Before the welcome: nothing over the dark background yet. */
+        void antes() {
+            if (prende != null) prende.cancel();   // its end shows everything: cancelled first, hidden after
+            prendeT = 0;
+            movil.setAlpha(0);
+            invalidate();
         }
 
         /** Power-on: what's over the photos appears a little after the first photo; the signature writes itself. */
