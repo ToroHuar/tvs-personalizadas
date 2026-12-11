@@ -7,9 +7,11 @@
   "title": "Free My TV",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
+  "splashBackground": "splash.png",
   "iconColor": "#FF7A9E",
   "resolution": "1920x1080",
   "handlesRelaunch": true,
   "disableBackHistoryAPI": true,
+  "supportQuickStart": true,
   "requiredPermissions": ["applications", "applications.launcher"]
 }

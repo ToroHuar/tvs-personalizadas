@@ -130,7 +130,7 @@ def build(preview, config, generic=False, hd=False):
         config = dict(config, installedApps=apps)
     app = webapp.files(config, 'webos/build.py')
     app.update(icons)
-    for name in ('appinfo.json', 'icon.png', 'largeIcon.png'):
+    for name in ('appinfo.json', 'icon.png', 'largeIcon.png', 'splash.png'):
         with open(os.path.join(ROOT, 'webos', name), 'rb') as f:
             app[name] = f.read()
     if hd:   # Full HD and HD LGs draw apps at 1280 x 720; asked for 1920 x 1080, some show them in the top left (#402)
