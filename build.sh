@@ -100,6 +100,8 @@ lan_server home_assistant_url
 lan_server papas_photos
 # Modo Papás: their special days, "día/mes qué", separated by ";" (Christmas, 24 and 25/12, is always on):
 #   papas_fechas=14/03 cumple Gordito; 02/07 cumple Nenita; 20/09 aniversario
+# and who Mother's and Father's Day greet (2nd Sunday of May, 3rd of June; unset: no greeting):
+#   papas_mama=Nenita   papas_papa=Gordito
 for f in $(prop papas_fechas '' | tr ';' '\n' | sed -e 's/^ *//' -e 's/ *$//' -e 's/ /_/g'); do
   [[ "$f" =~ ^(0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])_(cumple_[^_].*|aniversario)$ ]] || {
     echo "config.properties: papas_fechas: \"${f//_/ }\" isn't \"día/mes cumple Nombre\" or \"día/mes aniversario\"" >&2
@@ -151,6 +153,8 @@ final class Config {
     static final String PAPAS_SIGN = "$(prop papas_sign '')";
     static final String PAPAS_PHOTOS = "$(prop papas_photos '')";
     static final String PAPAS_FECHAS = "$(prop papas_fechas '')";   // their birthdays and anniversary (Fiesta)
+    static final String PAPAS_MAMA = "$(prop papas_mama '')";   // who Mother's Day greets (Fiesta)
+    static final String PAPAS_PAPA = "$(prop papas_papa '')";   // and Father's Day
     static final String PAPAS_HOY = "$(prop papas_hoy '')";   // test builds: a forced date (PapasView.hoy)
     static final boolean HOME_ASSISTANT = $HA;   // home_assistant_url and _entities set: Home Settings shows its row
     static final boolean DISABLE_ASSISTANT = $ASSIST;

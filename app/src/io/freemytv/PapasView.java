@@ -482,7 +482,8 @@ final class PapasView extends FrameLayout {
     }
 
     /**
-     * Their special days: Christmas (24 and 25/12) and what papas_fechas names ("14/03 cumple Gordito; 20/09
+     * Their special days: Christmas (24 and 25/12), New Year's (31/12 and 1/1), Fiestas Patrias (28 and 29/7), Mother's
+     * and Father's Day, and what papas_fechas names ("14/03 cumple Gordito; 20/09
      * aniversario"). That day the greeting says so, and the photos whose caption names who it's for come first.
      */
     static final class Fiesta {
@@ -525,6 +526,13 @@ final class PapasView extends FrameLayout {
             }
             if (suya != null && suya.quienes.length == 0) suya = new Fiesta(suya.arriba, suya.abajo, cumples.toArray(new String[0]));
             if (suya != null) return suya;
+            // Mother's Day (2nd Sunday of May) and Father's Day (3rd Sunday of June), as in Peru, for who papas_mama and
+            // papas_papa name; their photos come first
+            if (mm == 5 && domingo(dd) == 2 && !Config.PAPAS_MAMA.isEmpty())
+                return new Fiesta("¡Feliz Día de la Madre,", Config.PAPAS_MAMA + "!", Config.PAPAS_MAMA);
+            if (mm == 6 && domingo(dd) == 3 && !Config.PAPAS_PAPA.isEmpty())
+                return new Fiesta("¡Feliz Día del Padre,", Config.PAPAS_PAPA + "!", Config.PAPAS_PAPA);
+            if (mm == 7 && (dd == 28 || dd == 29)) return new Fiesta("¡Felices Fiestas Patrias,", nombre + "!");
             if (mm == 12 && (dd == 24 || dd == 25)) return new Fiesta("¡Feliz Navidad,", nombre + "!", "Navidad");
             if ((mm == 12 && dd == 31) || (mm == 1 && dd == 1)) {
                 Fiesta f = new Fiesta("¡Feliz Año Nuevo,", nombre + "!");
@@ -534,7 +542,12 @@ final class PapasView extends FrameLayout {
             return null;
         }
 
-        /** Today's photos to show first, or null. */
+        /** Which Sunday of its month today is (1 = the first), or 0 if it isn't a Sunday. */
+        private static int domingo(int dd) {
+            return PapasView.hoy().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY ? (dd - 1) / 7 + 1 : 0;
+        }
+
+                /** Today's photos to show first, or null. */
         static java.util.function.Predicate<PapasFotos.Foto> primero() {
             Fiesta f = hoy();
             if (f == null || f.quienes.length == 0) return null;
@@ -1076,7 +1089,11 @@ final class PapasView extends FrameLayout {
             float hx = 100 + fin + 18, hy = base - 84 * .55f - 42;
             Temporada tem = temporada(quien, nombre, fin, base, hx, hy);
             if (tem != null && tem.atras != null) c.drawBitmap(tem.atras, null, tem.atrasR, temporadaP);   // garland, cobweb
-            if (fiesta != null && fiesta.estrellas) estrellas(c, hx + 46, tem == null ? null : tem.evita);
+            if (fiesta != null && fiesta.estrellas) {
+                p.setTypeface(Letras.corm(500, true));
+                p.setTextSize(58);
+                estrellas(c, hx + 46, tem == null ? null : tem.evita, 100 + p.measureText(hola));
+            }
             texto(c, hola, Letras.corm(500, true), 58, fiesta != null ? 0xfff3d9a8 : 0xffefe2cf, 100, 52, 58, false);
             p.setShadowLayer(40, 0, 6, 0x73000000);
             texto(c, quien, nombre, 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
@@ -1133,9 +1150,10 @@ final class PapasView extends FrameLayout {
 
         /**
          * Mock-up v6 ?v=navidad: six still stars (✦) around the name, spread to where the name and its heart end. A star
-         * that would touch the season's adornment (evita: x, y, radius) moves just past its right side.
+         * that would touch the season's adornment (evita: x, y, radius) moves just past its right side, and one that would
+         * land on the greeting's first line (which ends at holaFin) moves just past its end.
          */
-        private void estrellas(Canvas c, float fin, float[] evita) {
+        private void estrellas(Canvas c, float fin, float[] evita, float holaFin) {
             float sx = (fin - 96) / 680f;   // the mock-up's "Gorditos!♥" ends 680 px into the stars' box
             q.setStyle(Paint.Style.FILL);
             q.setColor(a(0xe8b86a, .85f));
@@ -1146,6 +1164,8 @@ final class PapasView extends FrameLayout {
                     cx = evita[0] + evita[2] * .9f;
                     cy = evita[1] + evita[2] + fs * .6f;
                 }
+                // nor over the line above the name ("¡Feliz Día de la Madre,"): a short name squeezes the stars onto it
+                if (cy > 52 && cy < 116 && cx > 100 && cx < holaFin + 16) cx = holaFin + 28 + fs * .4f;
                 c.save();
                 c.translate(cx, cy);
                 c.scale(.42f * fs, .42f * fs);
