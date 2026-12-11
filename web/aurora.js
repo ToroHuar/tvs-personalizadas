@@ -34,6 +34,40 @@
   };
   EJEMPLO.ejemplo = true;
 
+  // Calm layouts, to choose from (2026-12-11): ?v=a|b|c in the browser, aurora_layout on the TV. ?alerta=0 shows the
+  // sample with nothing urgent or striking, so the quiet state can be seen too.
+  var Q = {};
+  location.search.replace(/[?&]([^=&]+)=([^&]*)/g, function (m, k, v) { Q[k] = decodeURIComponent(v); });
+  // The living room: the calm layout chosen on 2026-12-11 (B: the core alone in the middle). aurora_layout=clasico, or
+  // ?v=clasico in the browser, brings back the first one, which the room TV still uses.
+  var CALMA = SALA && (Q.v || C.auroraLayout || '') !== 'clasico';
+  if (Q.alerta === '0') {
+    EJEMPLO = JSON.parse(JSON.stringify(EJEMPLO));
+    var pi = (EJEMPLO.pendientes && EJEMPLO.pendientes.items) || [];
+    for (var pj = 0; pj < pi.length; pj++) if (pi[pj].tipo === 'hoy') pi[pj].tipo = 'toca';
+    var vi = (EJEMPLO.videos && EJEMPLO.videos.items) || [];
+    for (var vj = 0; vj < vi.length; vj++) delete vi[vj].notorio;
+  }
+
+  // What earns a place on a calm screen: the pending task that is for today, the video that is taking off (the Razer
+  // marks it with `notorio`, the reason in words) and the headlines marked `top` (the first one when none is).
+  function urgentes(d) {
+    var out = [], it = (d.pendientes && d.pendientes.items) || [];
+    for (var i = 0; i < it.length; i++) if (it[i].tipo === 'hoy' || it[i].urgente) out.push(it[i]);
+    return out;
+  }
+  function notorios(d) {
+    var out = [], it = (d.videos && d.videos.items) || [];
+    for (var i = 0; i < it.length; i++) if (it[i].notorio) out.push(it[i]);
+    return out;
+  }
+  function titulares(d) {
+    var out = [], it = (d.noticias && d.noticias.items) || [];
+    for (var i = 0; i < it.length && out.length < 3; i++) if (it[i].top) out.push(it[i]);
+    if (!out.length && it.length) out.push(it[0]);
+    return out;
+  }
+
   // MARK: - Small helpers
 
   function el(tag, cls, parent) {
@@ -67,7 +101,7 @@
   // The usual home's stylesheet would reach into ours (.panel, .app, body colors): off while Aurora is the home.
   var links = document.getElementsByTagName('link');
   for (var li = 0; li < links.length; li++) if (/home\.css$/.test(links[li].getAttribute('href') || '')) links[li].disabled = true;
-  document.documentElement.className += ' aurora';
+  document.documentElement.className += ' aurora' + (CALMA ? ' calma' : '');
   var root = el('div', '', document.body);
   root.id = 'aurora';
 
@@ -79,18 +113,22 @@
   window.addEventListener('resize', fit);
 
   // Where the core sits: right in the living room (the panels on the left), left in his room.
-  var N = SALA ? {x: 1262, y: 548, d: 640} : {x: 646, y: 548, d: 640};
+  // Calm: in the middle, alone.
+  var N = CALMA ? {x: 960, y: 440, d: 600} : SALA ? {x: 1262, y: 548, d: 640} : {x: 646, y: 548, d: 640};
 
   var luz = el('div', 'ab luz entra', root);
   at(luz, N.x - 750, N.y - 750);
-  var rej = el('div', 'ab rejilla entra', root);
-  var mask = 'radial-gradient(520px 420px at ' + N.x + 'px ' + N.y + 'px,#000 0%,rgba(0,0,0,.35) 55%,transparent 100%)';
-  rej.style.webkitMaskImage = mask;
-  rej.style.maskImage = mask;
-  var hor = el('div', 'ab horizonte entra', root);
-  hor.style.top = N.y + 'px';
-  hor.style.left = (SALA ? 660 : 0) + 'px';
-  hor.style.right = (SALA ? 0 : 660) + 'px';
+  var rej = null, hor = null;
+  if (!CALMA) {
+    rej = el('div', 'ab rejilla entra', root);
+    var mask = 'radial-gradient(520px 420px at ' + N.x + 'px ' + N.y + 'px,#000 0%,rgba(0,0,0,.35) 55%,transparent 100%)';
+    rej.style.webkitMaskImage = mask;
+    rej.style.maskImage = mask;
+    hor = el('div', 'ab horizonte entra', root);
+    hor.style.top = N.y + 'px';
+    hor.style.left = (SALA ? 660 : 0) + 'px';
+    hor.style.right = (SALA ? 0 : 660) + 'px';
+  }
 
   // MARK: - Aurora's core, in layers
   //
@@ -160,15 +198,16 @@
     halo.addColorStop(0, col(HOLO, 0.2 * L)); halo.addColorStop(0.32, col(HOLO, 0.06 * L)); halo.addColorStop(1, col(HOLO, 0));
     g.ctx.fillStyle = halo;
     g.ctx.fillRect(0, 0, g.cx * 2, g.cy * 2);
-    arc(g, R * 0.72, 0, TAU, LINEA, 0.9 * L, U * 0.8, false);
+    arc(g, R * 0.72, 0, TAU, LINEA, (CALMA ? 0.55 : 0.9) * L, U * 0.8, false);
     arc(g, R * 0.33, 0, TAU, HIELO, 0.42 * L, U, false);
-    arc(g, R * 0.225, 0, TAU, HIELO, 0.3 * L, U * 0.8, false);
+    if (!CALMA) arc(g, R * 0.225, 0, TAU, HIELO, 0.3 * L, U * 0.8, false);
 
-    // Outer ring with its ticks and four bright marks.
+    // Outer ring with its ticks and four bright marks (calm: fainter ticks).
     g = layer(R, 'gira-d');
     arc(g, R * 0.985, 0, TAU, HOLO, 0.16 * L, U * 0.8, false);
-    ticks(g, R * 0.985, R * 0.955, 90, f.e, HOLO, 0.32 * L, U * 0.8, 15, R * 0.925);
+    ticks(g, R * 0.985, R * 0.955, 90, f.e, HOLO, (CALMA ? 0.18 : 0.32) * L, U * 0.8, 15, R * 0.925);
     for (i = 0; i < 4; i++) arc(g, R * 0.985, f.e + i * TAU / 4 - 0.05, f.e + i * TAU / 4 + 0.05, HIELO, 0.75 * L, U * 2);
+    if (CALMA) { drawHeart(f); return; }
 
     // The particles turn very slowly, with the outer ring.
     var gp = layer(R * 0.98, 'gira-d');
@@ -206,6 +245,17 @@
     ticks(g, R * 0.6, R * 0.575, 120, -f.b, HOLO, 0.4 * L, U * 0.7, 10, R * 0.55);
 
     // The three bright arcs closest to the core.
+    drawHeart(f);
+  }
+
+  /** The middle arcs, the three bright arcs and the breathing core: what every layout keeps. */
+  function drawHeart(f) {
+    var g, i;
+    if (CALMA) {
+      g = layer(R * 0.72, 'gira-a');
+      arc(g, R * 0.72, f.c, f.c + 1.15, HOLO, 0.9 * L, U * 1.6);
+      arc(g, R * 0.72, f.c + Math.PI, f.c + Math.PI + 0.5, HIELO, 0.75 * L, U * 1.6);
+    }
     g = layer(R * 0.46, 'gira-c');
     for (i = 0; i < 3; i++) {
       var a0 = f.a + i * TAU / 3;
@@ -237,6 +287,8 @@
   var reloj = el('div', 'ab reloj sube', root);
   var hora = el('div', 'hora', reloj);
   var fecha = el('div', 'fecha', reloj);
+  // Calm: no status line; only a quiet word under the date while the data is a sample or old.
+  var marca = CALMA ? el('div', 'marca', reloj) : null;
 
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -250,19 +302,33 @@
   function tick() {
     var d = new Date();
     var m = d.getHours() * 60 + d.getMinutes();
-    hora.innerHTML = two(d.getHours()) + ':' + two(d.getMinutes()) + '<small>:' + two(d.getSeconds()) + '</small>';
+    if (!CALMA) hora.innerHTML = two(d.getHours()) + ':' + two(d.getMinutes()) + '<small>:' + two(d.getSeconds()) + '</small>';
     if (m === lastMinute) return;
     lastMinute = m;
+    if (CALMA) hora.innerHTML = two(d.getHours()) + ':' + two(d.getMinutes());
     saludo.innerHTML = greeting(d.getHours()) + ', <b>ToroHuar</b>';
-    var parts = [DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]];
     var city = C.city || '';
-    if (city || weather) parts.push((city + (weather ? ' ' + Math.round(weather.t) + ' °C' : '')).replace(/^ /, ''));
-    if (weather && weather.words) parts.push(weather.words);
-    fecha.innerHTML = parts.map(esc).join('<span class="s">·</span>');
+    if (CALMA) {
+      // Date, then the temperature, bright: always on screen.
+      var h = esc(DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]);
+      if (weather) h += '<span class="s">·</span><b class="t">' + Math.round(weather.t) + ' °C</b>' + (weather.words ? ' ' + esc(weather.words) : '');
+      if (city) h += '<span class="s">·</span>' + esc(city);
+      fecha.innerHTML = h;
+    } else {
+      var parts = [DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]];
+      if (city || weather) parts.push((city + (weather ? ' ' + Math.round(weather.t) + ' °C' : '')).replace(/^ /, ''));
+      if (weather && weather.words) parts.push(weather.words);
+      fecha.innerHTML = parts.map(esc).join('<span class="s">·</span>');
+    }
     renderEstado();
   }
 
   function renderEstado() {
+    if (CALMA) {
+      var t0 = new Date(feedAt);
+      marca.innerHTML = !feed || feed.ejemplo ? 'datos de ejemplo' : feedFailed && feedAt ? 'datos de las ' + two(t0.getHours()) + ':' + two(t0.getMinutes()) : '';
+      return;
+    }
     var h = '<i></i>Aurora · en calma<span class="donde">&nbsp;· ' + (SALA ? 'LG de la sala' : 'TV del cuarto') + '</span>';
     if (!feed || feed.ejemplo) h += '<span class="ej">· datos de ejemplo</span>';
     else if (feedFailed && feedAt) { var t = new Date(feedAt); h += '<span class="ej">· datos de las ' + two(t.getHours()) + ':' + two(t.getMinutes()) + '</span>'; }
@@ -318,6 +384,7 @@
   var ANG = [202, 180, 158, -22, 0, 22];
   function renderSats(list) {
     sats.innerHTML = '';
+    if (CALMA) return;   // calm: his numbers wait in Tu día
     var lines = '';
     var RS = 264, RL = 342;
     var zone = SALA ? [678, 1840] : [80, 1234];   // labels never reach the panels' column
@@ -343,6 +410,276 @@
           '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="10" fill="none" stroke="rgba(79,216,255,.5)"/>';
     }
     guias.innerHTML = lines;
+  }
+
+  // MARK: - Calm: what matters now
+  //
+  // The headline of the moment (only those marked important; when there are several they take turns, crossfading),
+  // and two notices that only exist while they matter, either side of the core: the pending task that is for today and
+  // the video that is taking off. They come and go with a fade; nothing else on the screen moves to make room.
+
+  var ahora = null, avisoP = null, avisoV = null, dia = null;
+  var tk = {list: [], i: 0, lines: [], on: 0, timer: 0};
+  var TURN = 14000;
+
+  function noticiaHTML(n) {
+    return '<div class="k' + (n.mp ? ' mp' : '') + '">' + esc(n.k) + '</div><div class="ti">' + esc(n.ti) + '</div>';
+  }
+  function pendHTML(p) {
+    return '<div class="k">Para hoy</div><div class="ti">' + esc(p.ti) + '</div>' + (p.su ? '<div class="su">' + esc(p.su) + '</div>' : '');
+  }
+  function vidHTML(v) {
+    return (v.img ? '<div class="mini" style="background-image:url(\'' + esc(v.img) + '\')"><b>' + esc(v.dur || '') + '</b></div>' : '') +
+        '<div class="x"><div class="k">Tu video</div><div class="ti">' + esc(v.ti) + '</div>' +
+        '<div class="su"><span class="up">▲ ' + thousands(v.hoy) + ' hoy</span> · ' + esc(v.notorio) + '</div></div>';
+  }
+
+  function buildCalm() {
+    ahora = el('div', 'ab ahora sube', root);
+    var box = el('div', 'tk', ahora);
+    tk.lines = [el('div', 'lin', box), el('div', 'lin', box)];
+    avisoP = el('div', 'ab aviso av-p', root);
+    avisoV = el('div', 'ab aviso av-v', root);
+    el('div', 'fondo', avisoP); outline(svgIn(avisoP, 'borde'), 520, 200, 18, false);
+    el('div', 'fondo', avisoV); outline(svgIn(avisoV, 'borde'), 520, 200, 18, false);
+    el('div', 'c', avisoP);
+    el('div', 'c', avisoV);
+    buildDia();
+  }
+
+  /** Shows the notice with this content, or lets it go. True when it has just arrived. */
+  function aviso(e, html) {
+    var c = e.lastChild, was = / ve$/.test(e.className);
+    if (html) { if (c.innerHTML !== html) c.innerHTML = html; if (!was) e.className += ' ve'; return !was; }
+    if (was) e.className = e.className.replace(/ ve$/, '');
+    return false;
+  }
+
+  function turnHeadline() {
+    if (!tk.list.length) return;
+    tk.i = (tk.i + 1) % tk.list.length;
+    var next = tk.lines[1 - tk.on];
+    next.innerHTML = noticiaHTML(tk.list[tk.i]);
+    tk.lines[tk.on].className = 'lin';
+    next.className = 'lin ve';
+    tk.on = 1 - tk.on;
+  }
+
+  function renderCalm(d) {
+    var t = titulares(d), key = '';
+    for (var i = 0; i < t.length; i++) key += t[i].ti + '|';
+    if (key !== tk.key) {
+      tk.key = key;
+      tk.list = t;
+      tk.i = -1;
+      turnHeadline();
+      clearInterval(tk.timer);
+      if (t.length > 1) tk.timer = setInterval(function () { if (!document.hidden) turnHeadline(); }, TURN);
+    }
+    var u = urgentes(d), n = notorios(d);
+    var newP = aviso(avisoP, u.length ? pendHTML(u[0]) : '');
+    var newV = aviso(avisoV, n.length ? vidHTML(n[0]) : '');
+    setMood(u.length ? 'hoy' : n.length ? 'record' : '');
+    // Something new while he is looking: a wave of its colour leaves the core towards it.
+    if (welcomed && newP) onda(AMBAR);
+    else if (welcomed && newV) onda(VERDE);
+    renderDia(d);
+  }
+
+  // MARK: - Aurora alive
+  //
+  // The core says how the day is going: cyan when all is calm, amber while something is for today, green when a video
+  // is breaking a record (amber wins). Its tint is one more fixed layer that fades in and beats faster. Waves leave it
+  // when it wakes up, when something arrives and when it is spoken to; it answers every key of the remote with a small
+  // flash. All of it is transform and opacity on layers drawn once.
+
+  var AMBAR = [255, 179, 65], VERDE = [92, 242, 194], VOZ = [235, 250, 255];
+  var moods = {}, mood = '';
+
+  /** A tint over the heart of the core: its glow and two rings in this colour. */
+  function tint(name, c) {
+    var w = el('div', 'tinte', nuc);
+    w.style.width = w.style.height = N.d + 'px';
+    var size = Math.ceil(R * 2 + 24 * U);
+    var cv = el('canvas', 'late-' + name, w);
+    cv.width = cv.height = size;
+    cv.style.width = cv.style.height = size / S + 'px';
+    at(cv, N.d / 2 - size / S / 2, N.d / 2 - size / S / 2);
+    var g = {ctx: cv.getContext('2d'), cx: size / 2, cy: size / 2};
+    g.ctx.globalCompositeOperation = 'lighter';
+    var rc = R * 0.165;
+    var glow = g.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, rc * 3.2);
+    glow.addColorStop(0, col(c, 0.85)); glow.addColorStop(0.3, col(c, 0.32)); glow.addColorStop(1, col(c, 0));
+    g.ctx.fillStyle = glow;
+    g.ctx.beginPath(); g.ctx.arc(g.cx, g.cy, rc * 3.2, 0, TAU); g.ctx.fill();
+    arc(g, R * 0.33, 0, TAU, c, 0.7, U * 1.4);
+    arc(g, R * 0.72, 0, TAU, c, 0.32, U);
+    arc(g, R * 0.985, 0, TAU, c, 0.22, U);
+    moods[name] = w;
+  }
+  if (CALMA) {
+    tint('hoy', AMBAR);
+    tint('record', VERDE);
+    tint('voz', VOZ);
+  }
+
+  function setMood(m) {
+    if (m === mood) return;
+    if (mood) moods[mood].className = 'tinte';
+    mood = m;
+    if (m) moods[m].className = 'tinte ve';
+  }
+
+  // Waves: three rings that take turns, so one can leave while another is still going.
+  var ondas = [], ondaI = 0;
+  for (var oi = 0; CALMA && oi < 3; oi++) {
+    var o = el('div', 'ab onda', root);
+    at(o, N.x - N.d / 2, N.y - N.d / 2);
+    o.style.width = o.style.height = N.d + 'px';
+    ondas.push(o);
+  }
+  function onda(c, delay) {
+    var o = ondas[ondaI];
+    ondaI = (ondaI + 1) % ondas.length;
+    setTimeout(function () {
+      o.className = 'ab onda';
+      o.style.borderColor = col(c, 0.9);
+      o.style.webkitBoxShadow = o.style.boxShadow = '0 0 24px ' + col(c, 0.45) + ', inset 0 0 24px ' + col(c, 0.3);
+      void o.offsetWidth;   // the ring starts small before it grows
+      o.className = 'ab onda va';
+    }, delay || 0);
+  }
+
+  // A flash in the heart, for every key.
+  var toque = CALMA ? el('div', 'ab toque', root) : null;
+  if (toque) at(toque, N.x - 160, N.y - 160);
+  function flashCore() {
+    if (!toque) return;
+    toque.className = 'ab toque';
+    void toque.offsetWidth;
+    toque.className = 'ab toque va';
+  }
+
+  // MARK: - Tu día: Aurora's answer
+  //
+  // Everything she knows, in four columns; what was asked for is lit, the rest waits dimmed. ↓ on the remote opens it
+  // whole; a voice question opens it on its subject. ↑ or Back closes it, and it closes on its own after a while.
+
+  var diaOpen = false, diaTimer = 0, diaData = null;
+  var TEMA = {noticias: 'Noticias', numeros: 'Tus números', pendientes: 'Pendientes', videos: 'Tus videos', todo: 'Tu día'};
+
+  function buildDia() {
+    dia = el('div', 'ab dia', root);
+    dia.innerHTML = '<div class="tira"><span class="etq"></span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
+  }
+  function renderDia(d) {
+    diaData = d;
+    var h = '<div class="col c-noticias"><div class="etq">Noticias</div>', i;
+    var nn = (d.noticias && d.noticias.items) || [];
+    for (i = 0; i < nn.length && i < 5; i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
+    h += '</div><div class="col c-numeros"><div class="etq">Tus números</div><div class="nums">';
+    var r = d.redes || [];
+    for (i = 0; i < r.length && i < 6; i++) {
+      h += '<div class="n' + (r[i].oro ? ' oro' : '') + '"><div class="red">' + esc(r[i].red) + '</div><div class="v">' + thousands(r[i].v) +
+          '<em>' + esc(r[i].em) + '</em></div><div class="d' + (r[i].q ? ' q' : '') + '">' + esc(r[i].d) + '</div></div>';
+    }
+    h += '</div></div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
+    var p = (d.pendientes && d.pendientes.items) || [];
+    for (i = 0; i < p.length && i < 4; i++) {
+      h += '<div class="pend"><span class="m' + (p[i].tipo === 'hoy' ? ' r' : p[i].tipo === 'afuera' ? ' a' : '') + '"></span><div class="x"><div class="ti">' +
+          esc(p[i].ti) + '</div><div class="su">' + esc(p[i].su) + '</div></div></div>';
+    }
+    h += '</div><div class="col c-videos"><div class="etq">Tus videos</div>';
+    var v = (d.videos && d.videos.items) || [];
+    for (i = 0; i < v.length && i < 3; i++) {
+      h += '<div class="vid"><div class="mini"' + (v[i].img ? ' style="background-image:url(\'' + esc(v[i].img) + '\')"' : '') +
+          '><b>' + esc(v[i].dur || '') + '</b></div><div class="x"><div class="ti">' + esc(v[i].ti) + '</div><div class="su">' +
+          thousands(v[i].vistas) + ' vistas' + (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
+    }
+    dia.lastChild.innerHTML = h + '</div>';
+  }
+  /** Opens Tu día on a subject (todo: everything lit), or closes it (false). */
+  function openDia(tema) {
+    clearTimeout(diaTimer);
+    diaOpen = !!tema;
+    if (tema) {
+      dia.firstChild.firstChild.textContent = 'Aurora · ' + TEMA[tema];
+      dia.lastChild.className = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
+      diaTimer = setTimeout(function () { openDia(false); }, 40000);
+    }
+    dia.className = 'ab dia' + (tema ? ' abierta' : '');
+    // The core flies to the corner and speaks from there, above the answer.
+    var h = document.documentElement;
+    h.className = h.className.replace(/ responde/, '') + (tema ? ' responde' : '');
+  }
+
+  // MARK: - Voice: the mic button of the Magic Remote
+  //
+  // LG's voice framework hands what is said to the app in front when the app registers as its foreground interactor
+  // (luna voiceconductor, tried on this LG 2026-12-11: the web page itself gets no microphone, getUserMedia finds none).
+  // When the mic is pressed LG asks for our context: we offer the subjects Aurora can answer and the row's apps, and
+  // the core starts listening. If LG matches one, Aurora answers. Every event is kept in localStorage (aurora.voz) to
+  // see on the TV what LG really sends.
+
+  var VC = 'luna://com.webos.service.voiceconductor/interactor/';
+  var FRASES = [
+    ['noticias', ['más noticias', 'noticias', 'dame más noticias', 'qué pasa en el mundo', 'qué hay de nuevo']],
+    ['pendientes', ['pendientes', 'mis pendientes', 'qué me toca', 'qué tengo que hacer']],
+    ['videos', ['mis videos', 'videos', 'cómo van mis videos']],
+    ['numeros', ['mis números', 'cómo van las redes', 'redes', 'números']],
+    ['todo', ['mi día', 'tu día', 'resumen', 'aurora', 'cómo va todo']]
+  ];
+  var vozBridge = null, vozTimer = 0, vozLog = [];
+
+  function luna(method, params, cb) {
+    if (!window.PalmServiceBridge) return null;
+    var b = new PalmServiceBridge();
+    b.onservicecallback = function (s) { var j = {}; try { j = JSON.parse(s); } catch (e) {} if (cb) cb(j); };
+    b.call(VC + method, JSON.stringify(params));
+    return b;
+  }
+  function keepVoz(j) {
+    vozLog.push({t: Date.now(), j: j});
+    if (vozLog.length > 20) vozLog.shift();
+    try { localStorage.setItem('aurora.voz', JSON.stringify(vozLog)); } catch (e) {}
+  }
+  function startVoice() {
+    vozBridge = luna('register', {type: 'foreground', subscribe: true}, function (j) {
+      keepVoz(j);
+      if (j.command === 'setContext') {
+        listening(true);
+        var items = [], i, k;
+        for (i = 0; i < FRASES.length; i++) for (k = 0; k < FRASES[i][1].length; k++) items.push({itemId: FRASES[i][0] + '|' + k, title: FRASES[i][1][k]});
+        for (i = 0; i < row.length; i++) items.push({itemId: 'app|' + i, title: row[i].a.kind === 'todas' ? 'todas las apps' : capText(row[i].a).toLowerCase()});
+        luna('setContext', {voiceTicket: j.voiceTicket, inAppIntents: [{intent: 'Select', items: items}]}, keepVoz);
+      } else if (j.command === 'performAction') {
+        var a = j.action || {}, id = String(a.itemId || ''), ok = true;
+        if (/^app\|/.test(id) && row[+id.slice(4)]) open(row[+id.slice(4)].a);
+        else if (id) answer(id.split('|')[0]);
+        else ok = heard(String(a.value || a.text || j.text || ''));
+        luna('reportActionResult', {voiceTicket: j.voiceTicket, result: ok}, keepVoz);
+        listening(false);
+      }
+    });
+  }
+  /** Free words, if LG ever sends them: the subject whose phrases they contain. */
+  function heard(text) {
+    text = text.toLowerCase();
+    for (var i = 0; i < FRASES.length; i++) for (var k = 0; k < FRASES[i][1].length; k++) {
+      if (text && text.indexOf(FRASES[i][1][k]) >= 0) { answer(FRASES[i][0]); return true; }
+    }
+    return false;
+  }
+  /** Listening: the core lights white and beats fast until LG has heard (or gives up). */
+  function listening(on) {
+    clearTimeout(vozTimer);
+    moods.voz.className = 'tinte' + (on ? ' ve escucha' : '');
+    if (on) { onda(VOZ); vozTimer = setTimeout(function () { listening(false); }, 9000); }
+  }
+  function answer(tema) {
+    if (!TEMA[tema]) return;
+    onda(VOZ); onda(HOLO, 260);
+    setTimeout(function () { openDia(tema); }, 420);
   }
 
   // MARK: - Panels
@@ -421,7 +758,7 @@
   function render(d) {
     dice.innerHTML = marked(d.dice || '');
     renderSats(d.redes || []);
-    renderPanels(d);
+    if (CALMA) renderCalm(d); else renderPanels(d);
     renderEstado();
     if (welcomed) settle();
   }
@@ -457,12 +794,17 @@
   // MARK: - The row of apps and inputs
 
   var fila = el('div', 'ab apps sube', root);
-  var FILA_X = SALA ? 698 : 84;
+  var FILA_X = CALMA ? 391 : SALA ? 698 : 84;
   at(fila, FILA_X, 884);
   var cap = el('div', 'ab foco-cap sube', root);
   cap.style.left = '0px';
-  var pie = el('div', 'ab pie sube', root);
-  pie.innerHTML = '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>MOVERSE</span><span class="sep"></span><kbd>OK</kbd><span>ABRIR</span>';
+  // Calm layouts drop the key hints: the remote needs no instructions.
+  var pie = null;
+  if (!CALMA) {
+    pie = el('div', 'ab pie sube', root);
+    pie.innerHTML = '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd><span>MOVERSE</span><span class="sep"></span><kbd>OK</kbd><span>ABRIR</span>';
+  }
+  if (CALMA) buildCalm();
 
   var FAVS = ['youtube.leanback.v4', 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
   var LOGO = {
@@ -581,9 +923,10 @@
     var f = row[focus];
     if (!f) return;
     cap.innerHTML = '<i></i>' + esc(capText(f.a)) + '<span class="s">· OK PARA ABRIR</span>';
-    var right = SALA ? 1836 : 1222;
+    var right = CALMA ? FILA_X + 1138 : SALA ? 1836 : 1222;
     var x = Math.min(FILA_X + f.x, right - cap.offsetWidth);
     move(cap, x, 0);
+    if (!pie) return;
     // In the living room the keys sit at the left under the row; the caption takes their place when it reaches them.
     pie.style.left = (SALA ? FILA_X : 1222 - pie.offsetWidth) + 'px';
     pie.style.opacity = (x < FILA_X + pie.offsetWidth + 40 && SALA) || (!SALA && x + cap.offsetWidth > 1222 - pie.offsetWidth - 40) ? '0' : '1';
@@ -593,7 +936,10 @@
     if (a.kind === 'todas') { openSheet(); return; }
     TV.launch(a.id, null, function (ok) { if (!ok) flash(a); });
   }
-  function flash(a) { estado.querySelector('.donde').textContent = ' · no se pudo abrir ' + a.title; }
+  function flash(a) {
+    if (CALMA) marca.textContent = 'no se pudo abrir ' + a.title;
+    else estado.querySelector('.donde').textContent = ' · no se pudo abrir ' + a.title;
+  }
 
   // MARK: - All the apps
 
@@ -652,8 +998,15 @@
       e.preventDefault();
       return;
     }
-    if (k === K.left && focus > 0) { focus--; showFocus(); }
-    else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); }
+    if (dia && diaOpen) {
+      if (k === K.up || k === K.back || k === 27 || k === 8) openDia(false);
+      else if (k !== K.down) return;
+      e.preventDefault();
+      return;
+    }
+    if (dia && k === K.down) { onda(HOLO); openDia('todo'); e.preventDefault(); return; }
+    if (k === K.left && focus > 0) { focus--; showFocus(); flashCore(); }
+    else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); flashCore(); }
     else if (k === K.ok && row[focus]) open(row[focus].a);
     else if (k === K.back) TV.back();
     else return;
@@ -666,11 +1019,14 @@
 
   /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
   function welcome() {
-    var order = [[luz, 0], [rej, 100], [hor, 200], [nuc, 200], [cab, 500], [reloj, 650]];
+    var order = [[luz, 0], [nuc, 200], [cab, 500], [reloj, 650]];
+    if (rej) order.push([rej, 100], [hor, 200]);
     var s = sats.children, p = paneles.children, i;
     for (i = 0; i < s.length; i++) order.push([s[i], 1000 + i * 90]);
     for (i = 0; i < p.length; i++) order.push([p[i], 1100 + i * 160]);
-    order.push([fila, 1500], [cap, 1700], [pie, 1700]);
+    if (CALMA) order.push([ahora, 1000], [avisoP, 1300], [avisoV, 1450]);
+    order.push([fila, 1500], [cap, 1700]);
+    if (pie) order.push([pie, 1700]);
     for (i = 0; i < order.length; i++) order[i][0].style.webkitTransitionDelay = order[i][0].style.transitionDelay = order[i][1] + 'ms';
     // Two frames so the starting look is drawn before the change.
     requestAnimationFrame(function () {
@@ -678,6 +1034,8 @@
         root.className = 'listo';
         setTimeout(function () {
           welcomed = true;
+          // Awake: three waves leave the core.
+          if (CALMA) { onda(HOLO); onda(HOLO, 420); onda(VOZ, 840); }
           for (var j = 0; j < order.length; j++) order[j][0].style.webkitTransitionDelay = order[j][0].style.transitionDelay = '';
           settle();
         }, WELCOME_MS);
@@ -702,7 +1060,7 @@
     if (welcomed) settle();
     if (!document.hidden) { lastMinute = -1; tick(); refresh(); }
   });
-  document.addEventListener('webOSRelaunch', function () { if (sheetOpen) closeSheet(); refresh(); });
+  document.addEventListener('webOSRelaunch', function () { if (sheetOpen) closeSheet(); if (diaOpen) openDia(false); refresh(); });
 
   // Fonts first: the satellites are placed by their measured width.
   function start() {
@@ -715,6 +1073,7 @@
       });
     });
     loadWeather();
+    if (CALMA) startVoice();
     setInterval(function () { if (!document.hidden) tick(); }, 1000);
     setInterval(function () { if (!document.hidden) loadFeed(); }, EVERY);
     setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
@@ -731,5 +1090,5 @@
   setTimeout(go, 1500);   // old TVs without document.fonts, or fonts that never answer
 
   // For the browser preview.
-  window.Aurora = {render: render, refresh: refresh, row: function () { return row; }};
+  window.Aurora = {render: render, refresh: refresh, row: function () { return row; }, answer: answer, listening: listening};
 })();
