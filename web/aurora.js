@@ -1337,9 +1337,11 @@
 
   // Behind another app (or with the TV off), the answer and the listening end: coming back is the calm home again,
   // and the core says hello with its waves.
+  var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
     if (welcomed) settle();
     if (document.hidden) {
+      hiddenAt = Date.now();
       // Covered halfway through the welcome (the TV puts its last input on top as it comes on): it comes again from
       // the black when Aurora is back, instead of showing up finished.
       if (!armed && !welcomed) { arm(); wanted = true; return; }
@@ -1357,8 +1359,9 @@
     // LG's menu (Home, or the Razer's watcher) answers yes and shows nothing (as home.js does).
     var p = launchParams(e);
     // The watcher asks for the black when nothing shows for a while, but LG's settings can look the same to it
-    // (2026-12-11, 17:23). The screen going off hides Aurora first (seen 17:31): still in sight, it isn't off.
-    if (p.aurora === 'espera' && !document.hidden && !armed) return;
+    // (2026-12-11, 17:23). The screen going off hides Aurora first (seen 17:31 and 17:45), and in standby it is
+    // "visible" again a moment later: only never hidden lately means it is still in sight and the TV is on.
+    if (p.aurora === 'espera' && !document.hidden && !armed && Date.now() - hiddenAt > 20000) return;
     var sys = window.webOSSystem || window.PalmSystem;
     if (sys && sys.activate) try { sys.activate(); } catch (x) {}
     if (opened(p)) return;
