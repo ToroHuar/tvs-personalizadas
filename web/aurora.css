@@ -220,6 +220,56 @@ html.aurora #stage { display: none; }
   48% { opacity: 1; transform: scale(1.07); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
   74% { transform: scale(.985); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
   100% { opacity: 1; transform: none; } }
+/* ---------- the greeting, the first thing said when the TV turns on (calm layout) ----------
+   Big under the core while it is born: each letter comes out of the light from the middle outwards (opacity and a
+   rise, on its own layer), a line of light opens under it. Then the letters fall into the middle of the line, where a
+   spark swallows them and goes out; the small greeting is born in the corner from a spark of its own, letter by letter.
+   Nothing slides across the screen. Kerning off, so the letters and the plain text after them sit on the same spots. */
+.calma #aurora .saludo { -webkit-font-kerning: none; font-kerning: none; -webkit-font-variant-ligatures: none; font-variant-ligatures: none; }
+.calma #aurora .bienvenida { left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+#aurora .bienvenida .vx { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.calma #aurora .bienvenida .saludo { font-size: 120px; margin-top: 0; }
+.calma #aurora .bienvenida .saludo b { text-shadow: 0 0 50px rgba(79,216,255,.55); }
+.calma #aurora .saludo .l { display: inline-block; opacity: 0; will-change: transform, opacity; }
+#aurora.listo .saludo .l { opacity: 1; -webkit-animation: au-letra 1400ms backwards; animation: au-letra 1400ms backwards; }
+#aurora.listo .cab .saludo .l { -webkit-animation-duration: 1100ms; animation-duration: 1100ms; }
+@-webkit-keyframes au-letra {
+  0% { opacity: 0; -webkit-transform: translateY(.3em) scale(.78); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  100% { opacity: 1; -webkit-transform: none; } }
+@keyframes au-letra {
+  0% { opacity: 0; transform: translateY(.3em) scale(.78); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  100% { opacity: 1; transform: none; } }
+/* The line of light: opens from the middle under the words, and closes into the middle with them. */
+#aurora .bienvenida .raya { position: absolute; left: 360px; top: 948px; width: 1200px; height: 1px; opacity: 0;
+  background: linear-gradient(90deg, rgba(79,216,255,0), rgba(79,216,255,.35) 25%, rgba(191,239,255,.75) 50%, rgba(79,216,255,.35) 75%, rgba(79,216,255,0));
+  -webkit-transform: scaleX(0); transform: scaleX(0); will-change: transform, opacity; }
+#aurora.listo .bienvenida .raya { opacity: 1; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 700ms, -webkit-transform 1800ms cubic-bezier(.22,1,.36,1) 700ms;
+  transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 700ms, transform 1800ms cubic-bezier(.22,1,.36,1) 700ms; }
+#aurora.listo .bienvenida.absorbe .raya { opacity: 0; -webkit-transform: scaleX(0); transform: scaleX(0);
+  -webkit-transition: opacity 520ms cubic-bezier(.55,0,1,.45) 120ms, -webkit-transform 620ms cubic-bezier(.55,0,1,.45);
+  transition: opacity 520ms cubic-bezier(.55,0,1,.45) 120ms, transform 620ms cubic-bezier(.55,0,1,.45); }
+/* The spark: drawn once (a soft white heart in a blue halo), only its scale and opacity change. */
+#aurora .chispa { width: 260px; height: 260px; border-radius: 50%; opacity: 0; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(closest-side, rgba(245,252,255,1), rgba(191,239,255,.75) 14%, rgba(79,216,255,.28) 40%, rgba(79,216,255,0)); }
+#aurora .bienvenida.absorbe .chispa { -webkit-animation: au-traga 1000ms forwards; animation: au-traga 1000ms forwards; }
+@-webkit-keyframes au-traga {
+  0% { opacity: 0; -webkit-transform: scale(.2); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  45% { opacity: 1; -webkit-transform: scale(1); -webkit-animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  100% { opacity: 0; -webkit-transform: scale(.02); } }
+@keyframes au-traga {
+  0% { opacity: 0; transform: scale(.2); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  45% { opacity: 1; transform: scale(1); animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  100% { opacity: 0; transform: scale(.02); } }
+#aurora .chispa.brota { -webkit-animation: au-brota 1100ms forwards; animation: au-brota 1100ms forwards; }
+@-webkit-keyframes au-brota {
+  0% { opacity: 0; -webkit-transform: scale(.05); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  22% { opacity: .9; -webkit-transform: scale(.55); -webkit-animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 0; -webkit-transform: scale(1.5); } }
+@keyframes au-brota {
+  0% { opacity: 0; transform: scale(.05); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  22% { opacity: .9; transform: scale(.55); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 0; transform: scale(1.5); } }
 /* After the welcome the delays go, so a later change isn't late. */
 #aurora.hecho .entra, #aurora.hecho .sube, #aurora.hecho .nucleo { -webkit-transition: none; transition: none; }
 

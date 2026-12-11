@@ -298,6 +298,43 @@
   function two(n) { return n < 10 ? '0' + n : '' + n; }
   function greeting(h) { return h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches'; }
 
+  // The greeting changes each time the TV is turned on: mostly the hour's, now and then a welcome, and the name he goes
+  // by (Toro, Tony, ToroHuar), never the same twice in a row.
+  var NOMBRES = ['Toro', 'Tony', 'ToroHuar'];
+  var forma = CALMA ? pickGreeting() : {hora: true, n: 'ToroHuar'};
+  function pickGreeting() {
+    var last = '', f, tries = 0;
+    try { last = localStorage.getItem('aurora.saludo') || ''; } catch (e) {}
+    do {
+      f = {hora: Math.random() < 0.7, n: NOMBRES[Math.floor(Math.random() * NOMBRES.length)]};
+    } while (f.hora + f.n === last && ++tries < 8);
+    try { localStorage.setItem('aurora.saludo', f.hora + f.n); } catch (e) {}
+    return f;
+  }
+  function greetingHTML(h) { return (forma.hora ? greeting(h) : 'Bienvenido') + ', <b>' + forma.n + '</b>'; }
+
+  // Turning the TV on, the greeting is the first thing said: big under the core as it is born, each letter coming out
+  // of the light from the middle outwards. Then it is drawn into a point of light at its own centre and is born again,
+  // small, in its corner. Nothing slides across the screen.
+  var grande = null;
+  if (CALMA) {
+    grande = el('div', 'ab bienvenida', root);
+    grande.innerHTML = '<div class="raya"></div><div class="ab chispa"></div><div class="vx"><h1 class="saludo"></h1></div>';
+  }
+  /** The greeting in letters that are born from the middle outwards, starting at `from` ms, `step` ms apart. */
+  function letters(from, step) {
+    var lead = (forma.hora ? greeting(new Date().getHours()) : 'Bienvenido') + ', ', text = lead + forma.n;
+    var h = '', mid = (text.length - 1) / 2;
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (i === lead.length) h += '<b>';
+      if (c === ' ') { h += ' '; continue; }
+      var d = Math.round(from + Math.abs(i - mid) * step);
+      h += '<span class="l" style="-webkit-animation-delay:' + d + 'ms;animation-delay:' + d + 'ms">' + esc(c) + '</span>';
+    }
+    return h + '</b>';
+  }
+
   var lastMinute = -1;
   function tick() {
     var d = new Date();
@@ -306,7 +343,8 @@
     if (m === lastMinute) return;
     lastMinute = m;
     if (CALMA) hora.innerHTML = two(d.getHours()) + ':' + two(d.getMinutes());
-    saludo.innerHTML = greeting(d.getHours()) + ', <b>ToroHuar</b>';
+    var sh = greetingHTML(d.getHours());
+    if (saludo.innerHTML !== sh) saludo.innerHTML = sh;
     var city = C.city || '';
     if (CALMA) {
       // Date, then the temperature, bright: always on screen.
@@ -1046,29 +1084,75 @@
 
   /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
   function welcome() {
-    var order = [[luz, 0], [nuc, 200], [cab, 500], [reloj, 650]];
+    // Calm: the greeting speaks first and the rest comes out as it rises to its corner.
+    var later = grande ? GREETED_MS - 1400 : 0;
+    var order = [[luz, 0], [nuc, 200], [reloj, 650 + later]];
+    if (!grande) order.push([cab, 500]);
     if (rej) order.push([rej, 100], [hor, 200]);
     var s = sats.children, p = paneles.children, i;
     for (i = 0; i < s.length; i++) order.push([s[i], 1000 + i * 90]);
     for (i = 0; i < p.length; i++) order.push([p[i], 1100 + i * 160]);
-    if (CALMA) order.push([ahora, 1000], [avisoP, 1300], [avisoV, 1450]);
-    order.push([fila, 1500], [cap, 1700]);
+    if (CALMA) order.push([ahora, 1000 + later], [avisoP, 1300 + later], [avisoV, 1450 + later]);
+    order.push([fila, 1500 + later], [cap, 1700 + later]);
     if (pie) order.push([pie, 1700]);
     for (i = 0; i < order.length; i++) order[i][0].style.webkitTransitionDelay = order[i][0].style.transitionDelay = order[i][1] + 'ms';
+    if (grande) greet();
     // Two frames so the starting look is drawn before the change.
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         root.className = 'listo';
+        if (grande) setTimeout(settleGreeting, RISE_AT);
         setTimeout(function () {
           welcomed = true;
           // Awake: three waves leave the core.
           if (CALMA) { onda(HOLO); onda(HOLO, 420); onda(VOZ, 840); prepaint(); }
           for (var j = 0; j < order.length; j++) order[j][0].style.webkitTransitionDelay = order[j][0].style.transitionDelay = '';
           settle();
-        }, WELCOME_MS);
+        }, WELCOME_MS + later);
       });
     });
   }
+  // The big greeting: born with the core (from 0.9 s), read for a moment, drawn in at RISE_AT, born in the corner
+  // REBORN_MS later; the rest of the screen comes out around GREETED_MS.
+  var GREET_TOP = 792, RISE_AT = 3500, REBORN_MS = 620, GREETED_MS = RISE_AT + 1500;
+  /** Writes the big greeting, centred under the core; the small one waits hidden in the corner. */
+  function greet() {
+    var vx = grande.childNodes[2], h1 = vx.firstChild;
+    h1.innerHTML = letters(900, 42);
+    at(vx, Math.round(960 - vx.offsetWidth / 2), GREET_TOP);
+    at(grande.childNodes[1], 960 - 130, GREET_TOP + Math.round(h1.offsetHeight / 2) - 130);
+    cab.style.visibility = 'hidden';
+  }
+  /** Each letter falls into the middle of the line (the far ones first) where a spark swallows them; then the small
+   *  greeting is born in the corner, from its own spark, letter by letter from its centre. */
+  function settleGreeting() {
+    var h1 = grande.childNodes[2].firstChild, ls = h1.getElementsByTagName('span'), mid = h1.offsetWidth / 2, i;
+    for (i = 0; i < ls.length; i++) {
+      var c = ls[i], dx = mid - (c.offsetLeft + c.offsetWidth / 2), d = Math.round((1 - Math.abs(dx) / mid) * 240) + 'ms';
+      c.style.webkitTransition = '-webkit-transform 560ms cubic-bezier(.55,0,1,.45) ' + d + ', opacity 460ms cubic-bezier(.55,0,1,.45) ' + d;
+      c.style.transition = 'transform 560ms cubic-bezier(.55,0,1,.45) ' + d + ', opacity 460ms cubic-bezier(.55,0,1,.45) ' + d;
+      c.style.opacity = '0';
+      move(c, Math.round(dx), 0, 0.15);
+    }
+    grande.className = 'ab bienvenida absorbe';
+    setTimeout(function () {
+      // Small, in its place: the same words, born from a spark at their centre.
+      var hh = new Date().getHours();
+      saludo.innerHTML = letters(120, 26);
+      var ch = el('div', 'ab chispa brota', root);
+      at(ch, cab.offsetLeft + saludo.offsetLeft + Math.round(saludo.offsetWidth / 2) - 130,
+         cab.offsetTop + saludo.offsetTop + Math.round(saludo.offsetHeight / 2) - 130);
+      cab.style.visibility = '';
+      setTimeout(function () {
+        // Plain text again (kerning is off, so nothing moves) and nothing of the welcome left on its own layers.
+        saludo.innerHTML = greetingHTML(hh);
+        root.removeChild(ch);
+        root.removeChild(grande);
+        grande = null;
+      }, 2400);
+    }, REBORN_MS);
+  }
+
   /** After the welcome, whatever is drawn again shows at once. */
   function settle() {
     var cls = 'listo hecho' + (document.hidden ? ' quieto' : '');
