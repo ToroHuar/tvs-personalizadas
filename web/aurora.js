@@ -1314,6 +1314,9 @@
   document.addEventListener('visibilitychange', function () {
     if (welcomed) settle();
     if (document.hidden) {
+      // Covered halfway through the welcome (the TV puts its last input on top as it comes on): it comes again from
+      // the black when Aurora is back, instead of showing up finished.
+      if (!armed && !welcomed) { arm(); wanted = true; return; }
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
       if (voz) try { voz.pause(); } catch (e) {}
