@@ -598,10 +598,17 @@
     }
     dia.lastChild.innerHTML = h + '</div>';
   }
+  /** Draws Tu día once, unseen, so its first opening doesn't stall: after the welcome and on coming back. */
+  function prepaint() {
+    if (!dia || diaOpen) return;
+    dia.className = 'ab dia prepinta';
+    setTimeout(function () { if (!diaOpen) dia.className = 'ab dia'; }, 2000);
+  }
   /** Opens Tu día on a subject (todo: everything lit), or closes it (false). */
   function openDia(tema) {
     clearTimeout(diaTimer);
     diaOpen = !!tema;
+    if (tema && sheetOpen) closeSheet();
     if (tema) {
       dia.firstChild.firstChild.textContent = 'Aurora · ' + TEMA[tema];
       dia.lastChild.className = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
@@ -951,6 +958,7 @@
   var grid = [], gfocus = 0, COLS = 5;
 
   function openSheet() {
+    if (diaOpen) openDia(false);
     mover.innerHTML = '';
     grid = [];
     for (var i = 0; i < allApps.length; i++) {
@@ -1035,7 +1043,7 @@
         setTimeout(function () {
           welcomed = true;
           // Awake: three waves leave the core.
-          if (CALMA) { onda(HOLO); onda(HOLO, 420); onda(VOZ, 840); }
+          if (CALMA) { onda(HOLO); onda(HOLO, 420); onda(VOZ, 840); prepaint(); }
           for (var j = 0; j < order.length; j++) order[j][0].style.webkitTransitionDelay = order[j][0].style.transitionDelay = '';
           settle();
         }, WELCOME_MS);
@@ -1056,9 +1064,17 @@
     });
   }
 
+  // Behind another app (or with the TV off), the answer and the listening end: coming back is the calm home again,
+  // and the core says hello with its waves.
   document.addEventListener('visibilitychange', function () {
     if (welcomed) settle();
-    if (!document.hidden) { lastMinute = -1; tick(); refresh(); }
+    if (document.hidden) {
+      if (diaOpen) openDia(false);
+      if (CALMA) listening(false);
+      return;
+    }
+    lastMinute = -1; tick(); refresh();
+    if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
   });
   document.addEventListener('webOSRelaunch', function () { if (sheetOpen) closeSheet(); if (diaOpen) openDia(false); refresh(); });
 

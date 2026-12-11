@@ -184,7 +184,8 @@ html.aurora #stage { display: none; }
 #aurora .pie .sep { width: 26px; }
 
 /* ---------- all apps: a sheet over the screen ---------- */
-#aurora .todas { left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0,4,9,.975); opacity: 0; visibility: hidden; will-change: opacity;
+/* Above everything, the core too (it sits at z-index 5 to fly over Tu día), its waves and its flash. */
+#aurora .todas { left: 0; top: 0; width: 1920px; height: 1080px; z-index: 6; background: rgba(0,4,9,.975); opacity: 0; visibility: hidden; will-change: opacity;
   -webkit-transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms;
   transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms; }
 #aurora .todas.abierta { opacity: 1; visibility: visible;
@@ -277,11 +278,14 @@ html.aurora #stage { display: none; }
 
 
 #aurora .dia { left: 0; top: 0; width: 1920px; height: 1080px; padding: 120px 84px 0; background: #00050a;
-  border-top: 1px solid rgba(79,216,255,.3); opacity: 0; visibility: hidden; -webkit-transform: translateY(60px); transform: translateY(60px);
+  border-top: 1px solid rgba(79,216,255,.3); opacity: 0; -webkit-transform: translateY(60px); transform: translateY(60px);
   will-change: opacity, transform;
-  -webkit-transition: opacity 300ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms;
-  transition: opacity 300ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms; }
-#aurora .dia.abierta { opacity: 1; visibility: visible; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 300ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45);
+  transition: opacity 300ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45); }
+/* Painted ahead, unseen: a sheet the TV has never drawn cost a 118-134 ms stall the first time it opened. At half a percent
+   over black (at most 1 of 255) it is drawn, and nobody sees it; at 0 the TV skips it. */
+#aurora .dia.prepinta { opacity: .005; -webkit-transition: none; transition: none; }
+#aurora .dia.abierta { opacity: 1; -webkit-transform: none; transform: none;
   -webkit-transition: opacity 420ms cubic-bezier(.22,1,.36,1), -webkit-transform 520ms cubic-bezier(.22,1,.36,1);
   transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 520ms cubic-bezier(.22,1,.36,1); }
 #aurora .dia .tira { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-bottom: 40px; }
