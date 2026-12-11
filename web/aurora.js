@@ -1055,6 +1055,7 @@
 
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, K = TV.keys;
+    if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
       if (k === K.back || k === 27 || k === 8) closeSheet();
@@ -1214,10 +1215,15 @@
   }
 
   /** After the welcome, whatever is drawn again shows at once. */
+  // LG's settings open over Aurora without hiding it (2026-12-11: it kept turning at 35–50 a second behind them and the
+  // menu crawled). It loses the focus, though: until it comes back, nothing turns.
+  var blurred = false;
   function settle() {
-    var cls = 'listo hecho' + (document.hidden ? ' quieto' : '');
+    var cls = 'listo hecho' + (document.hidden || blurred ? ' quieto' : '');
     if (root.className !== cls) root.className = cls;
   }
+  window.addEventListener('blur', function () { blurred = true; if (welcomed) settle(); });
+  window.addEventListener('focus', function () { blurred = false; if (welcomed) settle(); });
 
   // MARK: - Only when it is seen
   //
@@ -1349,9 +1355,13 @@
   document.addEventListener('webOSRelaunch', function (e) {
     // With handlesRelaunch the app comes to the front itself: without this, opening it again while it runs behind
     // LG's menu (Home, or the Razer's watcher) answers yes and shows nothing (as home.js does).
+    var p = launchParams(e);
+    // The watcher asks for the black when nothing shows for a while, but LG's settings can look the same to it
+    // (2026-12-11, 17:23). The screen going off hides Aurora first (seen 17:31): still in sight, it isn't off.
+    if (p.aurora === 'espera' && !document.hidden && !armed) return;
     var sys = window.webOSSystem || window.PalmSystem;
     if (sys && sys.activate) try { sys.activate(); } catch (x) {}
-    if (opened(launchParams(e))) return;
+    if (opened(p)) return;
     if (sheetOpen) closeSheet();
     if (diaOpen) openDia(false);
     refresh();
