@@ -266,7 +266,7 @@ final class PapasView extends FrameLayout {
             listaBmp = null;
             return;
         }
-        PapasFotos.Foto f = baraja.next(fotos.fotos());
+        PapasFotos.Foto f = baraja.next(fotos.fotos(), Fiesta.primero());
         if (f == null) return;   // no photos yet: the warm dark background, until PapasFotos brings some
         int mia = ++vuelta;
         IO.execute(() -> {
@@ -281,7 +281,7 @@ final class PapasView extends FrameLayout {
 
     /** The next photo, decoded now so that it is ready at its time (a 1080p JPEG takes a while on this TV). */
     private void precargar() {
-        PapasFotos.Foto f = baraja.next(fotos.fotos());
+        PapasFotos.Foto f = baraja.next(fotos.fotos(), Fiesta.primero());
         if (f == null) return;
         IO.execute(() -> {
             Bitmap b = decodificar(f);
@@ -443,6 +443,71 @@ final class PapasView extends FrameLayout {
             src.set(0, 0, bmp.getWidth(), Math.round(bmp.getHeight() * visible));
             dst.set(0, 0, getWidth(), h);
             c.drawBitmap(bmp, src, dst, paint);
+        }
+    }
+
+    /**
+     * Their special days: Christmas (24 and 25/12) and what papas_fechas names ("14/03 cumple Gordito; 20/09
+     * aniversario"). That day the greeting says so, and the photos whose caption names who it's for come first.
+     */
+    static final class Fiesta {
+        final String arriba, abajo;
+        private final String[] quienes;   // whose photos come first (all of them in one caption)
+        private static int dia = -1;
+        private static Fiesta hoy;
+
+        private Fiesta(String arriba, String abajo, String... quienes) {
+            this.arriba = arriba;
+            this.abajo = abajo;
+            this.quienes = quienes;
+        }
+
+        /** Today's, or null on an ordinary day. Worked out once a day. */
+        static synchronized Fiesta hoy() {
+            Calendar now = Calendar.getInstance();
+            int d = now.get(Calendar.YEAR) * 1000 + now.get(Calendar.DAY_OF_YEAR);
+            if (d != dia) {
+                dia = d;
+                hoy = buscar(now.get(Calendar.DAY_OF_MONTH), now.get(Calendar.MONTH) + 1);
+            }
+            return hoy;
+        }
+
+        private static Fiesta buscar(int dd, int mm) {
+            String nombre = Config.PAPAS_NAME.trim();
+            List<String> cumples = new ArrayList<>();
+            Fiesta suya = null;
+            for (String f : Config.PAPAS_FECHAS.split(";")) {   // build.sh checked the form: "día/mes qué"
+                String[] w = f.trim().split("\\s+", 3);
+                if (w.length < 2) continue;
+                String[] dm = w[0].split("/");
+                boolean es = Integer.parseInt(dm[0]) == dd && Integer.parseInt(dm[1]) == mm;
+                if (w[1].equals("cumple") && w.length == 3) {
+                    cumples.add(w[2]);
+                    if (es && suya == null) suya = new Fiesta("¡Feliz cumpleaños,", w[2] + "!", w[2]);
+                } else if (w[1].equals("aniversario") && es && suya == null) suya = new Fiesta("¡Feliz aniversario,", nombre + "!");
+            }
+            if (suya != null && suya.quienes.length == 0) suya = new Fiesta(suya.arriba, suya.abajo, cumples.toArray(new String[0]));
+            if (suya != null) return suya;
+            if (mm == 12 && (dd == 24 || dd == 25)) return new Fiesta("¡Feliz Navidad,", nombre + "!", "Navidad");
+            return null;
+        }
+
+        /** Today's photos to show first, or null. */
+        static java.util.function.Predicate<PapasFotos.Foto> primero() {
+            Fiesta f = hoy();
+            if (f == null || f.quienes.length == 0) return null;
+            return foto -> {
+                String pie = " " + llano(foto.pie) + " ";
+                for (String q : f.quienes) if (!pie.contains(" " + llano(q) + " ")) return false;
+                return true;
+            };
+        }
+
+        /** Lower case, without accents, only letters and spaces: "Gordito, Nenita y Tony" → "gordito nenita y tony". */
+        private static String llano(String s) {
+            String n = java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFD);
+            return n.replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]+", " ").trim();
         }
     }
 
@@ -619,7 +684,9 @@ final class PapasView extends FrameLayout {
         private final Paint logoP = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), sombraP = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Path tri = new Path(), clip = new Path();
         private final Rect src = new Rect();
-        private final Path rubrica = new Path(), trozo = new Path(), corazon = new Path(), mic = new Path();
+        private final Path rubrica = new Path(), trozo = new Path(), corazon = new Path(), mic = new Path(), estrella = new Path();
+        /** The stars of the special days: x, y in the mock-up's box (left 96, top 30) and their size. */
+        private final int[][] ESTRELLAS = {{690, 28, 34}, {748, 92, 20}, {640, 250, 22}, {30, 8, 18}, {560, 40, 16}, {720, 190, 14}};
         private final PathMeasure medida;
         private Bitmap sombra;
         private int sombraS;
@@ -652,6 +719,13 @@ final class PapasView extends FrameLayout {
             mic.addRoundRect(new RectF(6, 0, 18, 22), 6, 6, Path.Direction.CW);
             mic.addRect(10.5f, 26, 13.5f, 32, Path.Direction.CW);
             mic.addRoundRect(new RectF(6, 31, 18, 34), 1.5f, 1.5f, Path.Direction.CW);
+            // ✦: four points, radius 1, its sides curved in
+            estrella.moveTo(0, -1);
+            estrella.quadTo(.12f, -.12f, 1, 0);
+            estrella.quadTo(.12f, .12f, 0, 1);
+            estrella.quadTo(-.12f, .12f, -1, 0);
+            estrella.quadTo(-.12f, -.12f, 0, -1);
+            estrella.close();
             armarFichas();
         }
 
@@ -791,6 +865,8 @@ final class PapasView extends FrameLayout {
         }
 
         private int ultimaFicha;
+        /** A tile at rest and focused: 1.4x (330x210), not bigger, so the focused one doesn't cover the faces. */
+        private static final float REPOSO_W = 236, REPOSO_H = 150, FOCO_W = 330, FOCO_H = 210;
 
         boolean onKey(KeyEvent e) {
             if (e.getAction() != KeyEvent.ACTION_DOWN) {
@@ -829,7 +905,7 @@ final class PapasView extends FrameLayout {
         private int cercana() {
             float cx = 0, x = 100;
             for (int i = 0; i < fichas.size(); i++) {
-                float w = 226 + 194 * f[i];
+                float w = REPOSO_W + (FOCO_W - REPOSO_W) * f[i];
                 if (i == col) cx = x + w / 2;
                 x += w + 22;
             }
@@ -921,11 +997,22 @@ final class PapasView extends FrameLayout {
         }
 
         private void saludo(Canvas c, long t) {
-            int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            String hola = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + ",";
-            texto(c, hola, Letras.corm(500, true), 58, 0xffefe2cf, 100, 52, 58, false);
+            Fiesta fiesta = Fiesta.hoy();
+            String hola, quien;
+            if (fiesta != null) {   // their day: "¡Feliz Navidad, / Gorditos!" among still gold stars
+                hola = fiesta.arriba;
+                quien = fiesta.abajo;
+                p.setTypeface(Letras.corm(700, false));
+                p.setTextSize(168);
+                estrellas(c, 100 + p.measureText(quien) + 18 + 46);
+            } else {
+                int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+                hola = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + ",";
+                quien = Config.PAPAS_NAME;
+            }
+            texto(c, hola, Letras.corm(500, true), 58, fiesta != null ? 0xfff3d9a8 : 0xffefe2cf, 100, 52, 58, false);
             p.setShadowLayer(40, 0, 6, 0x73000000);
-            float fin = texto(c, Config.PAPAS_NAME, Letras.corm(700, false), 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
+            float fin = texto(c, quien, Letras.corm(700, false), 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
             p.setShadowLayer(0, 0, 0, 0);
             // the gold heart, still (B), its bottom at the middle of the name's capitals
             float base = baseline(112, 168 * .82f);
@@ -963,6 +1050,23 @@ final class PapasView extends FrameLayout {
                 c.restore();
                 q.setStyle(Paint.Style.FILL);
             }
+        }
+
+        /** Mock-up v6 ?v=navidad: six still stars (✦) around the name, spread to where the name and its heart end. */
+        private void estrellas(Canvas c, float fin) {
+            float sx = (fin - 96) / 680f;   // the mock-up's "Gorditos!♥" ends 680 px into the stars' box
+            q.setStyle(Paint.Style.FILL);
+            q.setColor(a(0xe8b86a, .85f));
+            q.setShadowLayer(14, 0, 0, a(0xe8b86a, .55f));
+            for (int[] e : ESTRELLAS) {
+                float fs = e[2], cx = 96 + e[0] * sx + .42f * fs, cy = 30 + e[1] + .62f * fs;
+                c.save();
+                c.translate(cx, cy);
+                c.scale(.42f * fs, .42f * fs);
+                c.drawPath(estrella, q);
+                c.restore();
+            }
+            q.setShadowLayer(0, 0, 0, 0);
         }
 
         private void reloj(Canvas c) {
@@ -1008,7 +1112,7 @@ final class PapasView extends FrameLayout {
             float aquiX = 0, aquiB = 0;
             for (int i = 0; i < fichas.size(); i++) {
                 float v = f[i];
-                float w = 226 + 194 * v, h = 146 + 94 * v;
+                float w = REPOSO_W + (FOCO_W - REPOSO_W) * v, h = REPOSO_H + (FOCO_H - REPOSO_H) * v;
                 r.set(x, mid - h / 2, x + w, mid + h / 2);
                 float aro = fila == 0 ? v : v * enFila;
                 ficha(c, fichas.get(i), r, v, aro);
@@ -1020,7 +1124,7 @@ final class PapasView extends FrameLayout {
         }
 
         private void ficha(Canvas c, Ficha x, RectF r, float v, float aro) {
-            float rad = 22 + 10 * v;
+            float rad = 24 + 6 * v;
             sombra(c, r, rad, 14 + 16 * v, 30 + 30 * v, .5f + .2f * v);
             if (aro > 0) {   // the focus: a white ring and a soft halo
                 q.setStyle(Paint.Style.STROKE);
@@ -1054,9 +1158,9 @@ final class PapasView extends FrameLayout {
                 o.set(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
                 c.drawRoundRect(o, rad - 1, rad - 1, q);
                 q.setStyle(Paint.Style.FILL);
-                float s = 1.25f * (1 + .4f * v);
+                float s = 1.25f * (1 + .2f * v);
                 c.save();
-                c.translate(r.right - (22 + 8 * v) - 24 * s, r.top + 20 + 10 * v);
+                c.translate(r.right - (22 + 6 * v) - 24 * s, r.top + 20 + 6 * v);
                 c.scale(s, s);
                 q.setColor(0xffe8b86a);
                 c.drawPath(mic, q);
@@ -1068,24 +1172,24 @@ final class PapasView extends FrameLayout {
             }
             if (x.logo != null && (x.logoH > 0 || x.logoW > 0)) {
                 float lw, lh;
-                float scale = r.height() / 146f;
+                float scale = r.height() / REPOSO_H;
                 if (x.logoH > 0) { lh = x.logoH * scale; lw = lh * x.logo.getWidth() / x.logo.getHeight(); }
                 else { lw = x.logoW * scale; lh = lw * x.logo.getHeight() / x.logo.getWidth(); }
                 d.set(r.centerX() - lw / 2, r.centerY() - lh / 2, r.centerX() + lw / 2, r.centerY() + lh / 2);
                 c.drawBitmap(x.logo, null, d, logoP);
             } else if (x.label != null) {   // a logo not lifted yet: its name
-                float pad = 24 + 14 * v, bottom = r.bottom - (22 + 12 * v);
-                float ns = 40 + 48 * v, ss = 18 + 6 * v;
                 boolean mic = x.kind == 3;
+                float pad = 22 + 8 * v, bottom = r.bottom - (20 + 6 * v);
+                float ns = 44 + 20 * v, ss = mic ? 25 + v : 23 + 3 * v;   // the sub line big enough to read from the sofa
                 String sub = x.estado != null ? x.estado : x.sub;
                 float subLh = (mic ? ss * 1.21f : ss * 1.25f);
                 float subTop = bottom - subLh;
-                float nBottom = subTop - (9 + 5 * v), nTop = nBottom - ns * .9f;
+                float nBottom = subTop - 10, nTop = nBottom - ns * .9f;
                 texto(c, x.label, Letras.corm(700, false), ns, 0xffffffff, r.left + pad, nTop, ns * .9f, false);
                 if (sub != null) {
                     float sx = r.left + pad;
                     if (!mic) {
-                        float dot = 9 + 3 * v, cy = subTop + subLh / 2;
+                        float dot = 11, cy = subTop + subLh / 2;
                         int col = v > .5f ? 0xffff4b43 : x.verde && x.kind != 2 ? 0xff5be38f : 0xffa8998a;
                         if (v > 0) {
                             q.setColor(a(0xff4b43, .25f * v));
@@ -1093,9 +1197,9 @@ final class PapasView extends FrameLayout {
                         }
                         q.setColor(col);
                         c.drawCircle(sx + dot / 2, cy, dot / 2, q);
-                        sx += dot + 8;
+                        sx += dot + 9;
                     }
-                    texto(c, sub, mic ? Letras.corm(500, true) : Letras.lex(400), ss, mic ? 0xffe8b86a : 0xc7ffffff, sx, subTop, subLh, false);
+                    texto(c, sub, mic ? Letras.corm(500, true) : Letras.lex(400), ss, mic ? 0xffe8b86a : 0xebffffff, sx, subTop, subLh, false);
                 }
             }
             if (v < 1) {   // tiles without the focus a little darker (brightness .82)
@@ -1135,7 +1239,11 @@ final class PapasView extends FrameLayout {
             List<Tarjeta> list = tarjetas;
             if (list.isEmpty()) return;
             float x = texto(c, "Seguir viendo", Letras.lex(600), 28, 0xfff7efe4, 100, 898, 35, false);
-            texto(c, "donde se quedaron", Letras.lex(400), 22, 0xff9d8e7c, 100 + x + 14, 898 + 4.5f, 28, false);
+            float b = baseline(898, 35);   // on the label's baseline
+            p.setTypeface(Letras.lex(400));
+            p.setTextSize(23);
+            p.setColor(0xffb9a994);
+            c.drawText("donde se quedaron", 100 + x + 14, b, p);
             for (int i = 0; i < list.size() && i < 4; i++) {
                 Tarjeta t = list.get(i);
                 float v = i < fs.length ? fs[i] : 0;
@@ -1165,11 +1273,11 @@ final class PapasView extends FrameLayout {
                 c.drawRoundRect(o, 19.25f, 19.25f, q);
                 q.setStyle(Paint.Style.FILL);
                 // title and detail, centered in the card (6 px higher, as in the mock-up)
-                float tl = 36, dl = 19 * 1.25f, total = tl + 6 + dl, top = r.centerY() - 3 - total / 2;
+                float tl = 36, dl = 22 * 1.25f, total = tl + 6 + dl, top = r.centerY() - 3 - total / 2;
                 c.save();
                 c.clipRect(r.left, r.top, r.right - 24, r.bottom);
                 texto(c, t.titulo, Letras.corm(700, false), 36, 0xfff7efe4, left + 32, top, tl, false);
-                texto(c, t.detalle, Letras.lex(400), 19, 0xffa8998a, left + 32, top + tl + 6, dl, false);
+                texto(c, t.detalle, Letras.lex(400), 22, 0xffcbbba6, left + 32, top + tl + 6, dl, false);
                 c.restore();
                 if (t.progreso >= 0) {
                     RectF bar = o;
@@ -1239,8 +1347,8 @@ final class PapasView extends FrameLayout {
      * blurred shadow again, ~55 ms of GPU a frame on the JVC (measured 2026-12-10: 73 ms p50, ~13 fps).
      */
     private final class Movil extends View {
-        /** Where it starts, on the 1920x1080 layout: above the focused tile's shadow (582). */
-        static final float TOP = 560;
+        /** Where it starts, on the 1920x1080 layout: above the focused tile's shadow (597) and ring (612). */
+        static final float TOP = 585;
 
         Movil(Context c) {
             super(c);

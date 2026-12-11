@@ -98,6 +98,14 @@ lan_server() {   # lan_server <key>: checks it; the host of an http:// one joins
 lan_server immich_server
 lan_server home_assistant_url
 lan_server papas_photos
+# Modo Papás: their special days, "día/mes qué", separated by ";" (Christmas, 24 and 25/12, is always on):
+#   papas_fechas=14/03 cumple Gordito; 02/07 cumple Nenita; 20/09 aniversario
+for f in $(prop papas_fechas '' | tr ';' '\n' | sed -e 's/^ *//' -e 's/ *$//' -e 's/ /_/g'); do
+  [[ "$f" =~ ^(0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])_(cumple_[^_].*|aniversario)$ ]] || {
+    echo "config.properties: papas_fechas: \"${f//_/ }\" isn't \"día/mes cumple Nombre\" or \"día/mes aniversario\"" >&2
+    exit 1
+  }
+done
 # Keys that would let another app on the TV into the user's own servers stay out of the APK: tools/send_key.py sends
 # them to the TV (Secrets).
 for key in immich_api_key home_assistant_token; do
@@ -137,6 +145,7 @@ final class Config {
     static final String PAPAS_NAME = "$(prop papas_name '')";     // set: the parents' home screen (PapasView)
     static final String PAPAS_SIGN = "$(prop papas_sign '')";
     static final String PAPAS_PHOTOS = "$(prop papas_photos '')";
+    static final String PAPAS_FECHAS = "$(prop papas_fechas '')";   // their birthdays and anniversary (Fiesta)
     static final boolean HOME_ASSISTANT = $HA;   // home_assistant_url and _entities set: Home Settings shows its row
     static final boolean DISABLE_ASSISTANT = $ASSIST;
     static final boolean SHOW_CRYPTO = $CRYPTO;

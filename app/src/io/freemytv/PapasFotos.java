@@ -220,7 +220,8 @@ final class PapasFotos {
 
     /**
      * The order photos come in: all of them shuffled, then shuffled again (pedido de Tony: siempre al azar, nada fijo al
-     * prender). A new round never starts with the photo just shown.
+     * prender). A new round never starts with the photo just shown. On a special day (PapasView.Fiesta) the photos of
+     * whoever it's for come first in each round.
      */
     static final class Baraja {
         private final Random random = new Random();
@@ -228,7 +229,7 @@ final class PapasFotos {
         private final Set<String> round = new HashSet<>();   // the photos of this round: shown or still to come
         private String last = "";
 
-        Foto next(List<Foto> all) {
+        Foto next(List<Foto> all, java.util.function.Predicate<Foto> primero) {
             if (all.isEmpty()) return null;
             Set<String> alive = new HashSet<>();
             for (Foto f : all) alive.add(f.id);
@@ -240,7 +241,9 @@ final class PapasFotos {
                 round.clear();
                 round.addAll(alive);
             }
-            Foto f = queue.remove(0);
+            int i = 0;
+            if (primero != null) for (int j = 0; j < queue.size(); j++) if (primero.test(queue.get(j))) { i = j; break; }
+            Foto f = queue.remove(i);
             last = f.id;
             for (Foto now : all) if (now.id.equals(f.id)) return now;   // with today's caption (Tony renames them)
             return f;
