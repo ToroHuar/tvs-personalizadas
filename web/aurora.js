@@ -1091,12 +1091,20 @@
     for (var j = 0; j < staged.length; j++) staged[j][0].style.webkitTransitionDelay = staged[j][0].style.transitionDelay = '';
     staged = [];
   }
-  // The welcome's own timers, so a new one (the TV turned off and on again) can stop the old one where it is.
-  var timers = [];
-  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  // The welcome's own timers, so a new one (the TV turned off and on again) can stop the old one where it is. Each
+  // welcome has its number (gen): going back to the black changes it, and whatever the old one still had waiting (its
+  // timers, the two frames before it starts, which come at 1–2 a second behind another app) finds it is no longer its
+  // turn and does nothing. Without it, covered as it began, the old one drew the screen in the black and spoke, and the
+  // new one wrote the big greeting over it (2026-12-11, 16:28).
+  var timers = [], gen = 0;
+  function later(fn, ms) {
+    var g = gen;
+    timers.push(setTimeout(function () { if (g === gen) fn(); }, ms));
+  }
 
   /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
   function welcome() {
+    var g = ++gen;
     // Calm: the greeting speaks first and the rest comes out as it rises to its corner.
     var after = grande ? GREETED_MS - 1400 : 0;
     var order = [[luz, 0], [nuc, 200], [reloj, 650 + after]];
@@ -1113,7 +1121,9 @@
     if (grande) greet();
     // Two frames so the starting look is drawn before the change.
     requestAnimationFrame(function () {
+      if (g !== gen) return;
       requestAnimationFrame(function () {
+        if (g !== gen) return;
         root.className = 'listo';
         if (grande) { later(settleGreeting, RISE_AT); later(say, SAY_AT); }
         later(function () {
@@ -1188,13 +1198,19 @@
     if (!src) return;
     try { voz = new Audio(); voz.preload = 'auto'; voz.src = src; voz.load(); } catch (e) { voz = null; }
   }
+  /** Only with the big greeting on screen and its letters coming out: never in the black, never behind. */
   function say() {
-    if (!voz || document.hidden) return;
+    if (!voz || document.hidden || !grande || root.className !== 'listo') return;
     try {
       voz.currentTime = 0;
       var p = voz.play();
       if (p && p.then) p.then(null, function () {});
     } catch (e) {}
+  }
+  /** Silent and back at the start, so it never goes on from halfway. */
+  function hush() {
+    if (!voz) return;
+    try { voz.pause(); voz.currentTime = 0; } catch (e) {}
   }
 
   /** After the welcome, whatever is drawn again shows at once. */
@@ -1244,9 +1260,10 @@
   }
   /** Back to black, as before the first welcome, and ready for the next one: nothing moves, nothing sounds. */
   function arm() {
+    gen++;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
-    if (voz) try { voz.pause(); } catch (e) {}
+    hush();
     if (sheetOpen) closeSheet();
     if (diaOpen) openDia(false);
     if (CALMA) listening(false);
@@ -1271,6 +1288,9 @@
   function rewelcome() {
     wanted = true;
     if (armed) { cue(); return; }
+    // From here it is on its way to the black: another greeting meanwhile changes nothing, and covered now it goes
+    // straight to the black (the fade's own step is then forgotten).
+    welcomed = false;
     root.style.webkitTransition = 'opacity 450ms cubic-bezier(.55,0,1,.45)';
     root.style.transition = 'opacity 450ms cubic-bezier(.55,0,1,.45)';
     root.style.opacity = '0';
@@ -1319,7 +1339,7 @@
       if (!armed && !welcomed) { arm(); wanted = true; return; }
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
-      if (voz) try { voz.pause(); } catch (e) {}
+      hush();
       return;
     }
     lastMinute = -1; tick(); refresh();
