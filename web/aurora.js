@@ -616,8 +616,8 @@
     }
     dia.className = 'ab dia' + (tema ? ' abierta' : '');
     // The core flies to the corner and speaks from there, above the answer.
-    var h = document.documentElement;
-    h.className = h.className.replace(/ responde/, '') + (tema ? ' responde' : '');
+    var h = document.documentElement, was = / responde/.test(h.className);
+    h.className = h.className.replace(/ responde| regresa/g, '') + (tema ? ' responde' : was ? ' regresa' : '');
   }
 
   // MARK: - Voice: the mic button of the Magic Remote
@@ -972,11 +972,18 @@
     gfocus = 0;
     sheetOpen = true;
     sheet.className = 'ab todas abierta';
+    hoja(true);
     showGridFocus();
   }
   function closeSheet() {
     sheetOpen = false;
     sheet.className = 'ab todas';
+    hoja(false);
+  }
+  /** The core folds away under the sheet and grows back after it. */
+  function hoja(on) {
+    var h = document.documentElement;
+    h.className = h.className.replace(/ hoja/, '') + (on ? ' hoja' : '');
   }
   function showGridFocus() {
     for (var i = 0; i < grid.length; i++) {

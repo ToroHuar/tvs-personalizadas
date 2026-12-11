@@ -185,11 +185,13 @@ html.aurora #stage { display: none; }
 
 /* ---------- all apps: a sheet over the screen ---------- */
 /* Above everything, the core too (it sits at z-index 5 to fly over Tu día), its waves and its flash. */
-#aurora .todas { left: 0; top: 0; width: 1920px; height: 1080px; z-index: 6; background: rgba(0,4,9,.975); opacity: 0; visibility: hidden; will-change: opacity;
-  -webkit-transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms;
-  transition: opacity 260ms cubic-bezier(.55,0,1,.45), visibility 0s linear 260ms; }
-#aurora .todas.abierta { opacity: 1; visibility: visible;
-  -webkit-transition: opacity 320ms cubic-bezier(.22,1,.36,1); transition: opacity 320ms cubic-bezier(.22,1,.36,1); }
+#aurora .todas { left: 0; top: 0; width: 1920px; height: 1080px; z-index: 6; background: rgba(0,4,9,.975); opacity: 0; visibility: hidden;
+  -webkit-transform: scale(1.03); transform: scale(1.03); will-change: opacity, transform;
+  -webkit-transition: opacity 300ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms;
+  transition: opacity 300ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms; }
+#aurora .todas.abierta { opacity: 1; visibility: visible; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 420ms cubic-bezier(.45,.05,.25,1) 120ms, -webkit-transform 700ms cubic-bezier(.22,1,.36,1) 120ms;
+  transition: opacity 420ms cubic-bezier(.45,.05,.25,1) 120ms, transform 700ms cubic-bezier(.22,1,.36,1) 120ms; }
 #aurora .todas h2 { position: absolute; left: 120px; top: 90px; font-family: Michroma, sans-serif; font-weight: 400; font-size: 24px;
   letter-spacing: .24em; color: #4fd8ff; text-transform: uppercase; }
 #aurora .todas .rejilla-apps { position: absolute; left: 120px; top: 170px; width: 1680px; height: 860px; overflow: hidden; }
@@ -204,10 +206,20 @@ html.aurora #stage { display: none; }
 #aurora.listo .sube { opacity: 1; -webkit-transform: none; transform: none;
   -webkit-transition: opacity 1200ms cubic-bezier(.22,1,.36,1), -webkit-transform 1200ms cubic-bezier(.22,1,.36,1);
   transition: opacity 1200ms cubic-bezier(.22,1,.36,1), transform 1200ms cubic-bezier(.22,1,.36,1); }
-#aurora .nucleo { opacity: 0; -webkit-transform: scale(.94); transform: scale(.94); }
-#aurora.listo .nucleo { opacity: 1; -webkit-transform: none; transform: none;
-  -webkit-transition: opacity 1600ms cubic-bezier(.45,.05,.25,1), -webkit-transform 2200ms cubic-bezier(.22,1,.36,1);
-  transition: opacity 1600ms cubic-bezier(.45,.05,.25,1), transform 2200ms cubic-bezier(.22,1,.36,1); }
+/* The core is born: a spark that swells past its size, breathes back and settles (FUNDE in, SUBE out). */
+#aurora .nucleo { opacity: 0; will-change: transform, opacity; }
+#aurora.listo .nucleo { opacity: 1;
+  -webkit-animation: au-nace 2600ms 200ms backwards; animation: au-nace 2600ms 200ms backwards; }
+@-webkit-keyframes au-nace {
+  0% { opacity: 0; -webkit-transform: scale(.12); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  48% { opacity: 1; -webkit-transform: scale(1.07); -webkit-animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  74% { -webkit-transform: scale(.985); -webkit-animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; -webkit-transform: none; } }
+@keyframes au-nace {
+  0% { opacity: 0; transform: scale(.12); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  48% { opacity: 1; transform: scale(1.07); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  74% { transform: scale(.985); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; transform: none; } }
 /* After the welcome the delays go, so a later change isn't late. */
 #aurora.hecho .entra, #aurora.hecho .sube, #aurora.hecho .nucleo { -webkit-transition: none; transition: none; }
 
@@ -349,10 +361,42 @@ html.aurora #stage { display: none; }
 @keyframes au-toque { 0% { opacity: 0; transform: scale(.7); } 25% { opacity: .9; } 100% { opacity: 0; transform: scale(1.15); } }
 
 /* Answering: the core shrinks to the top-left corner, above the sheet, and speaks from there. */
-.calma #aurora.hecho .nucleo { -webkit-transition: -webkit-transform 1100ms cubic-bezier(.22,1,.36,1); transition: transform 1100ms cubic-bezier(.22,1,.36,1); }
 .calma #aurora .dia { z-index: 4; }
 .calma #aurora .nucleo { z-index: 5; }
-.responde #aurora .nucleo { -webkit-transform: translate(-736px, -250px) scale(.42); transform: translate(-736px, -250px) scale(.42); }
+.responde #aurora .nucleo { -webkit-transform: translate(-736px, -250px) scale(.42); transform: translate(-736px, -250px) scale(.42);
+  -webkit-animation: au-a-esquina 1150ms; animation: au-a-esquina 1150ms; }
+.regresa #aurora .nucleo { -webkit-animation: au-al-centro 1250ms; animation: au-al-centro 1250ms; }
+/* It never slides: it folds into itself where it is, and is born again where it goes. */
+@-webkit-keyframes au-a-esquina {
+  0% { opacity: 1; -webkit-transform: none; -webkit-animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  32% { opacity: 0; -webkit-transform: scale(.5); -webkit-animation-timing-function: steps(1, end); }
+  36% { opacity: 0; -webkit-transform: translate(-736px, -250px) scale(.12); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  78% { opacity: 1; -webkit-transform: translate(-736px, -250px) scale(.46); -webkit-animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; -webkit-transform: translate(-736px, -250px) scale(.42); } }
+@keyframes au-a-esquina {
+  0% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  32% { opacity: 0; transform: scale(.5); animation-timing-function: steps(1, end); }
+  36% { opacity: 0; transform: translate(-736px, -250px) scale(.12); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  78% { opacity: 1; transform: translate(-736px, -250px) scale(.46); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; transform: translate(-736px, -250px) scale(.42); } }
+@-webkit-keyframes au-al-centro {
+  0% { opacity: 1; -webkit-transform: translate(-736px, -250px) scale(.42); -webkit-animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  28% { opacity: 0; -webkit-transform: translate(-736px, -250px) scale(.16); -webkit-animation-timing-function: steps(1, end); }
+  32% { opacity: 0; -webkit-transform: scale(.3); -webkit-animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  76% { opacity: 1; -webkit-transform: scale(1.05); -webkit-animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; -webkit-transform: none; } }
+@keyframes au-al-centro {
+  0% { opacity: 1; transform: translate(-736px, -250px) scale(.42); animation-timing-function: cubic-bezier(.55,0,1,.45); }
+  28% { opacity: 0; transform: translate(-736px, -250px) scale(.16); animation-timing-function: steps(1, end); }
+  32% { opacity: 0; transform: scale(.3); animation-timing-function: cubic-bezier(.22,1,.36,1); }
+  76% { opacity: 1; transform: scale(1.05); animation-timing-function: cubic-bezier(.45,.05,.25,1); }
+  100% { opacity: 1; transform: none; } }
+/* Under All apps the core folds away into the dark, and grows back when the sheet goes. */
+.calma #aurora.hecho .nucleo { -webkit-transition: opacity 900ms cubic-bezier(.45,.05,.25,1), -webkit-transform 1100ms cubic-bezier(.22,1,.36,1);
+  transition: opacity 900ms cubic-bezier(.45,.05,.25,1), transform 1100ms cubic-bezier(.22,1,.36,1); }
+.calma.hoja #aurora.hecho .nucleo { opacity: 0; -webkit-transform: scale(.6); transform: scale(.6);
+  -webkit-transition: opacity 320ms cubic-bezier(.55,0,1,.45), -webkit-transform 380ms cubic-bezier(.55,0,1,.45);
+  transition: opacity 320ms cubic-bezier(.55,0,1,.45), transform 380ms cubic-bezier(.55,0,1,.45); }
 .calma #aurora .dia .tira { margin: 30px 0 128px 300px; }
 .calma #aurora .dia .tira .etq { font-size: 26px; }
 #aurora .dia .n .red { overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
