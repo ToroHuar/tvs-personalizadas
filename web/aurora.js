@@ -530,34 +530,44 @@
     if (m) moods[m].className = 'tinte ve';
   }
 
+  // A one-shot animation (class `on`) that drops its class when it ends, so starting it again is only adding the class
+  // back. Restarting it by reading offsetWidth forced the whole page's style and layout in the middle of a key press:
+  // 20 ms on the LG after a minute standing still.
+  function oneShot(e, base) {
+    function done() { e.className = base; }
+    e.addEventListener('animationend', done);
+    e.addEventListener('webkitAnimationEnd', done);
+  }
+  function play(e, base, on) {
+    if (e.className !== on) { e.className = on; return; }
+    e.className = base;   // still going: let it start small in the next frames
+    requestAnimationFrame(function () { requestAnimationFrame(function () { e.className = on; }); });
+  }
+
   // Waves: three rings that take turns, so one can leave while another is still going.
   var ondas = [], ondaI = 0;
   for (var oi = 0; CALMA && oi < 3; oi++) {
     var o = el('div', 'ab onda', root);
     at(o, N.x - N.d / 2, N.y - N.d / 2);
     o.style.width = o.style.height = N.d + 'px';
+    oneShot(o, 'ab onda');
     ondas.push(o);
   }
   function onda(c, delay) {
     var o = ondas[ondaI];
     ondaI = (ondaI + 1) % ondas.length;
     setTimeout(function () {
-      o.className = 'ab onda';
       o.style.borderColor = col(c, 0.9);
       o.style.webkitBoxShadow = o.style.boxShadow = '0 0 24px ' + col(c, 0.45) + ', inset 0 0 24px ' + col(c, 0.3);
-      void o.offsetWidth;   // the ring starts small before it grows
-      o.className = 'ab onda va';
+      play(o, 'ab onda', 'ab onda va');
     }, delay || 0);
   }
 
   // A flash in the heart, for every key.
   var toque = CALMA ? el('div', 'ab toque', root) : null;
-  if (toque) at(toque, N.x - 160, N.y - 160);
+  if (toque) { at(toque, N.x - 160, N.y - 160); oneShot(toque, 'ab toque'); }
   function flashCore() {
-    if (!toque) return;
-    toque.className = 'ab toque';
-    void toque.offsetWidth;
-    toque.className = 'ab toque va';
+    if (toque) play(toque, 'ab toque', 'ab toque va');
   }
 
   // MARK: - Tu día: Aurora's answer
@@ -570,7 +580,7 @@
 
   function buildDia() {
     dia = el('div', 'ab dia', root);
-    dia.innerHTML = '<div class="tira"><span class="etq"></span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
+    dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
   }
   function renderDia(d) {
     diaData = d;
@@ -610,8 +620,10 @@
     diaOpen = !!tema;
     if (tema && sheetOpen) closeSheet();
     if (tema) {
-      dia.firstChild.firstChild.textContent = 'Aurora · ' + TEMA[tema];
-      dia.lastChild.className = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
+      // Only what changes: rewriting the same title laid the whole sheet out again as it opened.
+      var t = dia.firstChild.firstChild, title = 'Aurora · ' + TEMA[tema], cols = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
+      if (t.textContent !== title) t.textContent = title;
+      if (dia.lastChild.className !== cols) dia.lastChild.className = cols;
       diaTimer = setTimeout(function () { openDia(false); }, 40000);
     }
     dia.className = 'ab dia' + (tema ? ' abierta' : '');

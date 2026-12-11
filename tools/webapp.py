@@ -3,6 +3,7 @@
 The settings come from config.properties, the same file as the Android build. --generic leaves it out (the GitHub
 release is built that way): no TMDB key, and the TV's time zone picks the city, the currency and the region.
 """
+import io
 import json
 import os
 import re
@@ -99,6 +100,33 @@ def catalogues():
     return {lang: {k: v for k, v in sorted(translate.load(lang).items()) if k in keys} for lang in translate.languages()}
 
 
+# Aurora's pictures are thumbnails, 128 x 72 at most on screen: twice that keeps them sharp at the LG's 4K.
+THUMB = (256, 144)
+
+
+def thumbnail(name, data):
+    """A picture cut to THUMB (cover, centred), so the TV decodes a few kilobytes, not a whole poster.
+
+    Measured on the LG (2026-12-11): after a minute standing still the TV drops decoded pictures, and opening Tu día
+    waited 87 ms to decode a 1600 x 623 JPEG again for a 128 x 72 box. Needs Pillow; without it the picture goes as is."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print('Pillow is missing: aurora/%s goes at full size (slower on the TV).' % name)
+        return data
+    im = Image.open(io.BytesIO(data))
+    if im.size[0] <= THUMB[0] and im.size[1] <= THUMB[1]:
+        return data
+    w, h = THUMB
+    scale = max(float(w) / im.size[0], float(h) / im.size[1])
+    im = im.convert('RGB').resize((int(round(im.size[0] * scale)), int(round(im.size[1] * scale))), Image.LANCZOS)
+    left, top = (im.size[0] - w) // 2, (im.size[1] - h) // 2
+    buf = io.BytesIO()
+    fmt = 'JPEG' if name.lower().endswith(('.jpg', '.jpeg')) else 'WEBP'
+    im.crop((left, top, left + w, top + h)).save(buf, fmt, quality=86)
+    return buf.getvalue()
+
+
 def files(config, made_by):
     """The web app's files, {path inside the app: bytes}: web/, the settings, the catalogues, the app's symbols and font."""
     out = {}
@@ -118,7 +146,7 @@ def files(config, made_by):
                 if name == 'ejemplo.json':
                     config['auroraSample'] = json.loads(f.read().decode('utf-8'))
                 else:
-                    out['aurora/' + name] = f.read()
+                    out['aurora/' + name] = thumbnail(name, f.read())
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:
