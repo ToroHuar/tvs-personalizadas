@@ -468,11 +468,26 @@ final class PapasView extends FrameLayout {
     }
 
     /**
+     * Today. A test build can force the day and month with papas_hoy ("24/12", or several separated by commas: they take
+     * turns, one each minute, to see every season on the TV); the time of day stays the real one.
+     */
+    static Calendar hoy() {
+        Calendar now = Calendar.getInstance();
+        if (Config.PAPAS_HOY.isEmpty()) return now;
+        String[] dias = Config.PAPAS_HOY.split(",");
+        String[] dm = dias[(int) (System.currentTimeMillis() / 60_000 % dias.length)].trim().split("/");
+        now.set(Calendar.MONTH, Integer.parseInt(dm[1]) - 1);
+        now.set(Calendar.DAY_OF_MONTH, Integer.parseInt(dm[0]));
+        return now;
+    }
+
+    /**
      * Their special days: Christmas (24 and 25/12) and what papas_fechas names ("14/03 cumple Gordito; 20/09
      * aniversario"). That day the greeting says so, and the photos whose caption names who it's for come first.
      */
     static final class Fiesta {
         final String arriba, abajo;
+        boolean estrellas = true;   // New Year's has its gold streamers and confetti instead (Temporada)
         private final String[] quienes;   // whose photos come first (all of them in one caption)
         private static int dia = -1;
         private static Fiesta hoy;
@@ -485,7 +500,7 @@ final class PapasView extends FrameLayout {
 
         /** Today's, or null on an ordinary day. Worked out once a day. */
         static synchronized Fiesta hoy() {
-            Calendar now = Calendar.getInstance();
+            Calendar now = PapasView.hoy();
             int d = now.get(Calendar.YEAR) * 1000 + now.get(Calendar.DAY_OF_YEAR);
             if (d != dia) {
                 dia = d;
@@ -511,6 +526,11 @@ final class PapasView extends FrameLayout {
             if (suya != null && suya.quienes.length == 0) suya = new Fiesta(suya.arriba, suya.abajo, cumples.toArray(new String[0]));
             if (suya != null) return suya;
             if (mm == 12 && (dd == 24 || dd == 25)) return new Fiesta("¡Feliz Navidad,", nombre + "!", "Navidad");
+            if ((mm == 12 && dd == 31) || (mm == 1 && dd == 1)) {
+                Fiesta f = new Fiesta("¡Feliz Año Nuevo,", nombre + "!");
+                f.estrellas = false;
+                return f;
+            }
             return null;
         }
 
@@ -1025,31 +1045,61 @@ final class PapasView extends FrameLayout {
             q.setShader(null);
         }
 
+        private Temporada temporada;
+        private final Paint temporadaP = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+        /** Today's season adornments, painted once a day (or when the name or the scale changes); null out of season. */
+        private Temporada temporada(String quien, Typeface nombre, float fin, float base, float hx, float hy) {
+            int tipo = Temporada.de(hoy());
+            if (tipo == Temporada.NINGUNA) return temporada = null;
+            if (temporada == null || !temporada.es(Temporada.clave(tipo, quien, k)))
+                temporada = new Temporada(tipo, nombre, quien, fin, base, hx, hy, k);
+            return temporada;
+        }
+
         private void saludo(Canvas c, long t) {
             Fiesta fiesta = Fiesta.hoy();
             String hola, quien;
             if (fiesta != null) {   // their day: "¡Feliz Navidad, / Gorditos!" among still gold stars
                 hola = fiesta.arriba;
                 quien = fiesta.abajo;
-                p.setTypeface(Letras.corm(700, false));
-                p.setTextSize(168);
-                estrellas(c, 100 + p.measureText(quien) + 18 + 46);
             } else {
                 int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
                 hola = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + ",";
                 quien = Config.PAPAS_NAME;
             }
+            // the heart, still (B): right of the name, its bottom at the middle of the name's capitals
+            Typeface nombre = Letras.corm(700, false);
+            p.setTypeface(nombre);
+            p.setTextSize(168);
+            float fin = p.measureText(quien), base = baseline(112, 168 * .82f);
+            float hx = 100 + fin + 18, hy = base - 84 * .55f - 42;
+            Temporada tem = temporada(quien, nombre, fin, base, hx, hy);
+            if (tem != null && tem.atras != null) c.drawBitmap(tem.atras, null, tem.atrasR, temporadaP);   // garland, cobweb
+            if (fiesta != null && fiesta.estrellas) estrellas(c, hx + 46, tem == null ? null : tem.evita);
             texto(c, hola, Letras.corm(500, true), 58, fiesta != null ? 0xfff3d9a8 : 0xffefe2cf, 100, 52, 58, false);
             p.setShadowLayer(40, 0, 6, 0x73000000);
-            float fin = texto(c, quien, Letras.corm(700, false), 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
+            texto(c, quien, nombre, 168, 0xfffff3e0, 100, 112, 168 * .82f, false);
             p.setShadowLayer(0, 0, 0, 0);
-            // the gold heart, still (B), its bottom at the middle of the name's capitals
-            float base = baseline(112, 168 * .82f);
-            c.save();
-            c.translate(100 + fin + 18, base - 84 * .55f - 42);
-            q.setColor(0xffe8b86a);
-            c.drawPath(corazon, q);
-            c.restore();
+            if (tem != null && tem.nieve != null) c.drawBitmap(tem.nieve, null, tem.nieveR, temporadaP);   // snow on the letters
+            if (tem != null && tem.conCorazon) c.drawBitmap(tem.joya, null, tem.joyaR, temporadaP);   // the season's heart
+            else {
+                c.save();
+                c.translate(hx, hy);
+                q.setColor(0xffe8b86a);
+                c.drawPath(corazon, q);
+                c.restore();
+            }
+            if (tem != null && tem.gorro != null) {   // the hat settles on the heart while the greeting comes in
+                float g = SUBE.getInterpolation(cl((t - 1300) / 1300f));
+                temporadaP.setAlpha(Math.round(255 * FUNDE.getInterpolation(cl((t - 1300) / 600f))));
+                c.save();
+                c.translate(0, -22 * (1 - g));
+                c.rotate(-10 * (1 - g), hx + 13, hy + 3);
+                c.drawBitmap(tem.gorro, null, tem.gorroR, temporadaP);
+                c.restore();
+                temporadaP.setAlpha(255);
+            }
             // "con cariño, Tony" writes itself, left to right, and a hand-drawn flourish appears under it
             float e = SUBE.getInterpolation(cl((t - 900) / 2200f));
             float esc = -8 + e * 112;   // % of the text's width: up to here it's written, with a 6 % soft edge
@@ -1081,14 +1131,21 @@ final class PapasView extends FrameLayout {
             }
         }
 
-        /** Mock-up v6 ?v=navidad: six still stars (✦) around the name, spread to where the name and its heart end. */
-        private void estrellas(Canvas c, float fin) {
+        /**
+         * Mock-up v6 ?v=navidad: six still stars (✦) around the name, spread to where the name and its heart end. A star
+         * that would touch the season's adornment (evita: x, y, radius) moves just past its right side.
+         */
+        private void estrellas(Canvas c, float fin, float[] evita) {
             float sx = (fin - 96) / 680f;   // the mock-up's "Gorditos!♥" ends 680 px into the stars' box
             q.setStyle(Paint.Style.FILL);
             q.setColor(a(0xe8b86a, .85f));
             q.setShadowLayer(14, 0, 0, a(0xe8b86a, .55f));
             for (int[] e : ESTRELLAS) {
                 float fs = e[2], cx = 96 + e[0] * sx + .42f * fs, cy = 30 + e[1] + .62f * fs;
+                if (evita != null && Math.hypot(cx - evita[0], cy - evita[1]) < evita[2]) {
+                    cx = evita[0] + evita[2] * .9f;
+                    cy = evita[1] + evita[2] + fs * .6f;
+                }
                 c.save();
                 c.translate(cx, cy);
                 c.scale(.42f * fs, .42f * fs);
@@ -1099,7 +1156,7 @@ final class PapasView extends FrameLayout {
         }
 
         private void reloj(Canvas c) {
-            Calendar now = Calendar.getInstance();
+            Calendar now = hoy();   // the real time; a test build may force the date
             int h12 = now.get(Calendar.HOUR) == 0 ? 12 : now.get(Calendar.HOUR);
             String hora = h12 + ":" + String.format(Locale.US, "%02d", now.get(Calendar.MINUTE));
             String ampm = now.get(Calendar.AM_PM) == Calendar.AM ? "am" : "pm";

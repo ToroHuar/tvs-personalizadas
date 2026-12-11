@@ -106,6 +106,11 @@ for f in $(prop papas_fechas '' | tr ';' '\n' | sed -e 's/^ *//' -e 's/ *$//' -e
     exit 1
   }
 done
+# Modo Papás, test builds only: force the date ("24/12"; several separated by "," take turns, one each minute)
+[[ -z "$(prop papas_hoy '')" || "$(prop papas_hoy '')" =~ ^[0-9]{1,2}/[0-9]{1,2}(,[0-9]{1,2}/[0-9]{1,2})*$ ]] || {
+  echo "config.properties: papas_hoy: \"$(prop papas_hoy '')\" isn't \"día/mes\" or \"día/mes,día/mes,…\"" >&2
+  exit 1
+}
 # Keys that would let another app on the TV into the user's own servers stay out of the APK: tools/send_key.py sends
 # them to the TV (Secrets).
 for key in immich_api_key home_assistant_token; do
@@ -146,6 +151,7 @@ final class Config {
     static final String PAPAS_SIGN = "$(prop papas_sign '')";
     static final String PAPAS_PHOTOS = "$(prop papas_photos '')";
     static final String PAPAS_FECHAS = "$(prop papas_fechas '')";   // their birthdays and anniversary (Fiesta)
+    static final String PAPAS_HOY = "$(prop papas_hoy '')";   // test builds: a forced date (PapasView.hoy)
     static final boolean HOME_ASSISTANT = $HA;   // home_assistant_url and _entities set: Home Settings shows its row
     static final boolean DISABLE_ASSISTANT = $ASSIST;
     static final boolean SHOW_CRYPTO = $CRYPTO;
