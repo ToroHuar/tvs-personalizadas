@@ -729,6 +729,19 @@
     if (toque) play(toque, 'ab toque', 'ab toque va');
   }
 
+  // Back with Home she comes up dark and rises (see .velo in aurora.css). Laid as she hides: a hidden page may not
+  // draw again before the TV shows her, and laying it then could flash her finished first.
+  var velo = el('div', 'ab velo', root), veloT = 0;
+  function velar() { clearTimeout(veloT); velo.className = 'ab velo puesto'; }
+  function soltar() { clearTimeout(veloT); velo.className = 'ab velo'; }
+  function alzar() {
+    if (velo.className !== 'ab velo puesto') return;
+    window.getComputedStyle(velo).opacity;
+    velo.className = 'ab velo abre';
+    flashCore();
+    veloT = setTimeout(soltar, 620);
+  }
+
   // MARK: - Tu día: Aurora's answer
   //
   // Everything she knows, in four columns; what was asked for is lit, the rest waits dimmed. ↓ on the remote opens it
@@ -1520,6 +1533,7 @@
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('arm');
+    soltar();
     if (sheetOpen) closeSheet();
     if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
@@ -1560,6 +1574,7 @@
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('appear');
+    soltar();
     armed = wanted = false;
     unstage();
     clearWelcome();
@@ -1623,10 +1638,12 @@
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
       hush('oculta');
+      if (welcomed) velar();
       return;
     }
     lastMinute = -1; tick(); refresh();
-    if (armed) { cue(); return; }
+    if (armed) { soltar(); cue(); return; }
+    if (welcomed) alzar();
     if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
   });
   document.addEventListener('webOSRelaunch', function (e) {

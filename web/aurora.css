@@ -469,6 +469,13 @@ html.aurora #stage { display: none; }
 @keyframes au-onda { 0% { opacity: 0; transform: scale(.25); } 12% { opacity: .95; } 100% { opacity: 0; transform: scale(1.9); } }
 #aurora .toque { width: 320px; height: 320px; border-radius: 50%; opacity: 0; will-change: opacity, transform; pointer-events: none;
   background: radial-gradient(closest-side, rgba(235,250,255,.75), rgba(79,216,255,.28) 45%, rgba(79,216,255,0)); }
+/* Back with Home: LG's menu is on screen ~1.4 s before the TV lets Aurora up, and she used to pop in over it. She comes up
+   dark instead (laid while hidden, so her first frame is already the dark one) and rises in half a second. */
+#aurora .velo { left: 0; top: 0; width: 1920px; height: 1080px; background: #000; opacity: 0; z-index: 9; pointer-events: none;
+  visibility: hidden; will-change: opacity; }
+#aurora .velo.puesto { opacity: .9; visibility: visible; }
+#aurora .velo.abre { opacity: 0; visibility: visible;
+  -webkit-transition: opacity 560ms cubic-bezier(.2,.65,.3,1); transition: opacity 560ms cubic-bezier(.2,.65,.3,1); }
 #aurora .toque.va { -webkit-animation: au-toque 700ms cubic-bezier(.22,1,.36,1); animation: au-toque 700ms cubic-bezier(.22,1,.36,1); }
 @-webkit-keyframes au-toque { 0% { opacity: 0; -webkit-transform: scale(.7); } 25% { opacity: .9; } 100% { opacity: 0; -webkit-transform: scale(1.15); } }
 @keyframes au-toque { 0% { opacity: 0; transform: scale(.7); } 25% { opacity: .9; } 100% { opacity: 0; transform: scale(1.15); } }
