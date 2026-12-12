@@ -661,6 +661,7 @@
     clearTimeout(diaTimer);
     diaOpen = !!tema;
     if (tema && sheetOpen) closeSheet();
+    if (tema && entradasOpen) closeEntradas();
     if (tema) {
       // Only what changes: rewriting the same title laid the whole sheet out again as it opened.
       var t = dia.firstChild.firstChild, title = 'Aurora · ' + TEMA[tema], cols = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
@@ -855,8 +856,11 @@
   // MARK: - The row of apps and inputs
 
   var fila = el('div', 'ab apps sube', root);
-  var FILA_X = CALMA ? 391 : SALA ? 698 : 84;
+  // Calm: centred under the core, wide enough for the store and Source beside the apps and inputs.
+  var FILA_W = CALMA ? 1338 : 1138;
+  var FILA_X = CALMA ? 291 : SALA ? 698 : 84;
   at(fila, FILA_X, 884);
+  fila.style.width = FILA_W + 'px';
   var cap = el('div', 'ab foco-cap sube', root);
   cap.style.left = '0px';
   // Calm layouts drop the key hints: the remote needs no instructions.
@@ -876,7 +880,15 @@
     'com.disney.disneyplus-prod': {b: '#1a3cff', w2: 'Disney+'}
   };
 
-  var row = [], focus = 0, sheetOpen = false;
+  // The small tiles at the end of the row: a symbol, their name in the caption.
+  var GLIFO = {
+    entradas: {img: 'input', w: 40, h: 32},
+    tienda: {img: 'store', w: 30, h: 37},
+    todas: {img: 'apps', w: 34, h: 34}
+  };
+  var TIENDA = 'com.webos.app.discovery';   // LG Content Store ("Apps" on webOS 25)
+
+  var row = [], focus = 0, sheetOpen = false, lastInputs = [];
 
   function tileFor(a, parent, width) {
     var t = el('div', 'app', parent);
@@ -891,11 +903,11 @@
     var bright = svgIn(on, 'borde');
     var lg = el('div', 'lg', t);
     var L2 = LOGO[a.id];
-    if (a.kind === 'todas') {
-      var gl = el('span', 'glifo', lg);
-      gl.style.width = gl.style.height = '34px';
+    if (GLIFO[a.kind]) {
+      var gl = el('span', 'glifo', lg), G = GLIFO[a.kind];
+      gl.style.width = G.w + 'px'; gl.style.height = G.h + 'px';
       gl.style.background = '#bfefff';
-      gl.style.webkitMaskImage = gl.style.maskImage = 'url(symbols/apps.png)';
+      gl.style.webkitMaskImage = gl.style.maskImage = 'url(symbols/' + G.img + '.png)';
     } else if (a.kind === 'input') {
       var gi = el('span', 'glifo', lg);
       gi.style.width = '22px'; gi.style.height = '31px';
@@ -929,6 +941,13 @@
     return t.length > 12 ? t.split(' ')[0] : t;
   }
 
+  /** An input as a tile: its name ("PS4"), its port ("HDMI 1") and a gamepad for a console. */
+  function inputTile(x) {
+    var port = /^hdmi\d$/.test(x.key) ? 'HDMI ' + x.key.slice(4) : '';
+    return {id: x.id, title: shortInput(x.label || port || x.key), port: port, color: '#4fd8ff', kind: 'input',
+      symbol: x.symbol === 'hdmi' && /switch|ps\d|xbox|play|consola|console/i.test(x.label || '') ? 'gamepad' : x.symbol};
+  }
+
   function buildRow(apps, inputs) {
     var byId = {}, i, list = [];
     for (i = 0; i < apps.length; i++) byId[apps[i].id] = apps[i];
@@ -940,30 +959,33 @@
     for (i = 0; i < apps.length && list.length < 5; i++) {
       if (byId[apps[i].id]) list.push({id: apps[i].id, title: apps[i].title, icon: apps[i].icon, color: apps[i].color, kind: 'app'});
     }
-    var hdmi = 0;
-    for (i = 0; i < inputs.length && hdmi < 2; i++) {
-      var x = inputs[i];
-      if (x.key === 'live' || !x.connected) continue;
-      var port = /^hdmi\d$/.test(x.key) ? 'HDMI ' + x.key.slice(4) : '';
-      list.push({id: x.id, title: shortInput(x.label || port || x.key), port: port, color: '#4fd8ff', kind: 'input',
-        symbol: x.symbol === 'hdmi' && /switch|ps\d|xbox|play|consola|console/i.test(x.label || '') ? 'gamepad' : x.symbol});
+    // The first inputs in use, one press away; Source has them all. The narrow classic row keeps one.
+    var hdmi = 0, maxHdmi = CALMA ? 2 : 1;
+    for (i = 0; i < inputs.length && hdmi < maxHdmi; i++) {
+      if (inputs[i].key === 'live' || !inputs[i].connected) continue;
+      list.push(inputTile(inputs[i]));
       hdmi++;
     }
+    list.push({id: 'entradas', title: 'Entradas', kind: 'entradas', color: '#4fd8ff'});
+    list.push({id: TIENDA, title: 'Tienda de apps', kind: 'tienda', color: '#4fd8ff'});
     list.push({id: 'todas', title: 'Todas las apps', kind: 'todas', color: '#4fd8ff'});
 
     fila.innerHTML = '';
     row = [];
-    var gap = 16, small = 96, n = list.length - 1;
-    var w = Math.floor((1138 - small - gap * n) / n);
+    var gap = 16, small = 96, nSmall = 0;
+    for (i = 0; i < list.length; i++) if (GLIFO[list[i].kind]) nSmall++;
+    var n = list.length - nSmall;
+    var w = Math.floor((FILA_W - small * nSmall - gap * (list.length - 1)) / n);
     var x0 = 0;
     for (i = 0; i < list.length; i++) {
-      var width = list[i].kind === 'todas' ? small : w;
+      var width = GLIFO[list[i].kind] ? small : w;
       var t = tileFor(list[i], fila, width);
       t.style.left = x0 + 'px';
       row.push({a: list[i], el: t, x: x0, w: width});
       x0 += width + gap;
     }
     allApps = apps;
+    lastInputs = inputs;
     if (focus >= row.length) focus = 0;
     showFocus();
   }
@@ -981,11 +1003,16 @@
       // The focused tile grows and rises; its neighbours step aside, as in the mockup.
       move(r.el, on ? 0 : i < focus ? -10 : 10, on ? -8 : 0, on ? 1.05 : 1);
     }
+    if (entradasOpen) { showInFocus(); return; }   // the caption speaks for Source's panel while it is open
     var f = row[focus];
     if (!f) return;
     cap.innerHTML = '<i></i>' + esc(capText(f.a)) + '<span class="s">· OK PARA ABRIR</span>';
-    var right = CALMA ? FILA_X + 1138 : SALA ? 1836 : 1222;
-    var x = Math.min(FILA_X + f.x, right - cap.offsetWidth);
+    placeCap(FILA_X + f.x);
+  }
+  /** The caption under the row, from x and kept inside it. */
+  function placeCap(x0) {
+    var right = CALMA ? FILA_X + FILA_W : SALA ? 1836 : 1222;
+    var x = Math.min(x0, right - cap.offsetWidth);
     move(cap, x, 0);
     if (!pie) return;
     // In the living room the keys sit at the left under the row; the caption takes their place when it reaches them.
@@ -995,6 +1022,7 @@
 
   function open(a) {
     if (a.kind === 'todas') { openSheet(); return; }
+    if (a.kind === 'entradas') { openEntradas(); return; }
     TV.launch(a.id, null, function (ok) { if (!ok) flash(a); });
   }
   function flash(a) {
@@ -1013,6 +1041,7 @@
 
   function openSheet() {
     if (diaOpen) openDia(false);
+    if (entradasOpen) closeEntradas();
     mover.innerHTML = '';
     grid = [];
     for (var i = 0; i < allApps.length; i++) {
@@ -1035,9 +1064,10 @@
     hoja(false);
   }
   /** The core folds away under the sheet and grows back after it. */
-  function hoja(on) {
+  function hoja(on) { pageClass('hoja', on); }
+  function pageClass(name, on) {
     var h = document.documentElement;
-    h.className = h.className.replace(/ hoja/, '') + (on ? ' hoja' : '');
+    h.className = h.className.replace(new RegExp(' ' + name + '\\b'), '') + (on ? ' ' + name : '');
   }
   function showGridFocus() {
     for (var i = 0; i < grid.length; i++) {
@@ -1049,6 +1079,85 @@
     if (!g) return;
     var shift = Math.max(0, g.y - 148 * 3);
     move(mover, 0, -shift);
+  }
+
+  // MARK: - Source: every input the TV has
+
+  // It rises from Source over the row: the inputs as the TV lists them right now (com.webos.service.eim), with the
+  // name it gives each, its port and whether a cable is in. ← → choose, OK switches to it, Back or ↑ closes.
+  var entradas = el('div', 'ab entradas', root);
+  el('div', 'fondo', entradas);
+  var entradasLine = svgIn(entradas, 'borde');
+  el('div', 'etq', entradas).textContent = 'Entradas';
+  var entradasBox = el('div', 'fila-entradas', entradas);
+  var ins = [], infocus = 0, entradasOpen = false, inShown = '';
+  var IN_W = 232, IN_GAP = 18, IN_PAD = 34, IN_H = 268;
+
+  function drawEntradas(inputs) {
+    var list = [], i;
+    for (i = 0; i < inputs.length; i++) if (inputs[i].key !== 'live') list.push(inputs[i]);
+    var now = JSON.stringify(list);
+    if (now === inShown) return;
+    inShown = now;
+    var was = ins[infocus] && ins[infocus].a.id;
+    entradasBox.innerHTML = '';
+    ins = [];
+    for (i = 0; i < list.length; i++) {
+      var a = inputTile(list[i]), libre = list[i].plugged === false;
+      if (libre) a.color = '#2b4a5e';
+      var t = tileFor(a, entradasBox, IN_W);
+      t.style.left = i * (IN_W + IN_GAP) + 'px';
+      var sub = el('div', 'sub' + (libre ? ' libre' : ''), t);
+      sub.innerHTML = '<i></i>' + esc((a.port && a.port !== a.title ? a.port + ' · ' : '') + (libre ? 'libre' : 'conectado'));
+      ins.push({a: a, el: t, libre: libre});
+      if (a.id === was) infocus = i;
+    }
+    if (infocus >= ins.length) infocus = 0;
+    var W = Math.max(ins.length, 1) * (IN_W + IN_GAP) - IN_GAP + IN_PAD * 2;
+    entradas.style.width = W + 'px';
+    entradas.style.height = IN_H + 'px';
+    outline(entradasLine, W, IN_H, 22, false);
+    placeEntradas();
+    showInFocus();
+  }
+  /** Over Source, kept inside the row's span; it grows out of the tile. */
+  function placeEntradas() {
+    var W = entradas.offsetWidth, src = null;
+    for (var i = 0; i < row.length; i++) if (row[i].a.kind === 'entradas') src = row[i];
+    var cx = src ? FILA_X + src.x + src.w / 2 : 960;
+    var x = Math.round(Math.max(FILA_X, Math.min(cx - W / 2, FILA_X + FILA_W - W)));
+    at(entradas, x, 884 - 34 - IN_H);
+    entradas.style.webkitTransformOrigin = entradas.style.transformOrigin = Math.round(cx - x) + 'px 100%';
+  }
+  function showInFocus() {
+    for (var i = 0; i < ins.length; i++) {
+      var on = i === infocus;
+      ins[i].el.className = 'app' + (on ? ' foco' : '') + (ins[i].libre ? ' libre' : '');
+      move(ins[i].el, 0, on ? -6 : 0, on ? 1.04 : 1);
+    }
+    var f = ins[infocus];
+    if (!f) return;
+    cap.innerHTML = '<i></i>' + esc(capText(f.a)) + '<span class="s">· OK PARA CAMBIAR</span>';
+    placeCap(entradas.offsetLeft + IN_PAD + f.el.offsetLeft);
+  }
+  function openEntradas() {
+    if (diaOpen) openDia(false);
+    // Built again only when the TV's list changed; the row may have moved under it.
+    drawEntradas(lastInputs);
+    placeEntradas();
+    // The first one with a cable in.
+    for (infocus = 0; infocus < ins.length - 1 && ins[infocus].libre; infocus++) {}
+    showInFocus();
+    entradasOpen = true;
+    entradas.className = 'ab entradas abierta';
+    pageClass('fuente', true);   // the headline steps back under the panel
+    TV.inputs(function (list) { if (entradasOpen && list) drawEntradas(list); });
+  }
+  function closeEntradas() {
+    entradasOpen = false;
+    entradas.className = 'ab entradas';
+    pageClass('fuente', false);
+    showFocus();
   }
 
   // MARK: - Keys
@@ -1066,6 +1175,15 @@
       else if (k === K.ok && grid[gfocus]) open(grid[gfocus].a);
       else return;
       if (sheetOpen) showGridFocus();
+      e.preventDefault();
+      return;
+    }
+    if (entradasOpen) {
+      if (k === K.back || k === K.up || k === 27 || k === 8) closeEntradas();
+      else if (k === K.left && infocus > 0) { infocus--; showInFocus(); }
+      else if (k === K.right && infocus < ins.length - 1) { infocus++; showInFocus(); }
+      else if (k === K.ok && ins[infocus]) { var pick = ins[infocus].a; closeEntradas(); open(pick); }
+      else if (k !== K.down) return;
       e.preventDefault();
       return;
     }
@@ -1271,6 +1389,7 @@
     timers = [];
     hush();
     if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
     if (CALMA) listening(false);
     clearWelcome();
@@ -1389,6 +1508,7 @@
     if (sys && sys.activate) try { sys.activate(); } catch (x) {}
     if (opened(p)) return;
     if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
     refresh();
     // Asleep and opened by hand (from LG's apps, or Home): it greets.

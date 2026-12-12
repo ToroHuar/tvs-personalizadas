@@ -199,6 +199,32 @@ html.aurora #stage { display: none; }
   -webkit-transition: -webkit-transform 320ms cubic-bezier(.2,.8,.2,1); transition: transform 320ms cubic-bezier(.2,.8,.2,1); }
 #aurora .todas .app { width: 300px; }
 
+/* ---------- Source: the inputs, rising from their tile over the row ---------- */
+#aurora .entradas { z-index: 6; opacity: 0; visibility: hidden; will-change: opacity, transform;
+  -webkit-transform: translateY(26px) scale(.94); transform: translateY(26px) scale(.94);
+  -webkit-transition: opacity 260ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms;
+  transition: opacity 260ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms; }
+#aurora .entradas.abierta { opacity: 1; visibility: visible; -webkit-transform: none; transform: none;
+  -webkit-transition: opacity 380ms cubic-bezier(.45,.05,.25,1), -webkit-transform 640ms cubic-bezier(.22,1,.36,1);
+  transition: opacity 380ms cubic-bezier(.45,.05,.25,1), transform 640ms cubic-bezier(.22,1,.36,1); }
+#aurora .entradas .fondo { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(158deg, rgba(14,46,70,.97), rgba(4,16,28,.97) 45%, rgba(2,9,17,.98));
+  -webkit-clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px);
+  clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+#aurora .entradas .etq { position: absolute; left: 34px; top: 28px; font-family: Michroma, sans-serif; font-size: 17px;
+  letter-spacing: .24em; color: #4fd8ff; text-transform: uppercase; }
+#aurora .entradas .fila-entradas { position: absolute; left: 34px; top: 86px; right: 34px; height: 160px; }
+#aurora .entradas .app .sub { position: absolute; left: 0; right: 0; top: 124px; display: -webkit-flex; display: flex;
+  -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center;
+  font-family: Michroma, sans-serif; font-size: 12px; letter-spacing: .14em; color: #a3c3d8; text-transform: uppercase; white-space: nowrap; }
+#aurora .entradas .app .sub i { width: 7px; height: 7px; border-radius: 50%; background: #4fd8ff; margin-right: 10px; }
+#aurora .entradas .app .sub.libre { color: #56718a; }
+#aurora .entradas .app .sub.libre i { background: transparent; border: 1px solid #56718a; }
+#aurora .entradas .app.libre .lg { opacity: .55; }
+/* The headline under it steps back while it is open, and comes back slowly after. */
+#aurora.hecho .ahora.sube { -webkit-transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 120ms; transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 120ms; }
+.fuente #aurora.hecho .ahora.sube { opacity: 0; -webkit-transition: opacity 240ms cubic-bezier(.55,0,1,.45); transition: opacity 240ms cubic-bezier(.55,0,1,.45); }
+
 /* ---------- welcome: out of the black, as on the parents' TV ---------- */
 #aurora .entra { opacity: 0; }
 #aurora.listo .entra { opacity: 1; -webkit-transition: opacity 1400ms cubic-bezier(.45,.05,.25,1); transition: opacity 1400ms cubic-bezier(.45,.05,.25,1); }

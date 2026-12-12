@@ -797,15 +797,18 @@ var TV = (function () {
       }
       luna('luna://com.webos.service.eim/getAllInputStatus', {}, function (res) {
         var devices = res && res.devices ? res.devices : null;
-        if (devices) {
-          for (var i = 1; i < list.length; i++) {
-            for (var j = 0; j < devices.length; j++) {
-              var d = devices[j];
-              if (d.appId !== list[i].id) continue;
-              list[i].connected = d.connected !== false;
+        if (devices && devices.length) {
+          // The ports this TV has, as it lists them (a 55QNED73A has three HDMI, not four); the list above is only
+          // for when the TV doesn't answer. `plugged`: a cable is in (hdmiPlugIn), when the TV tells.
+          list = [list[0]];
+          for (var j = 0; j < devices.length; j++) {
+            var d = devices[j];
+            if (!d.appId) continue;
+            var key = String(d.appId).replace(/^com\.webos\.app\./, ''), port = /^hdmi\d$/.test(key) ? 'HDMI ' + key.slice(4) : d.label;
+            list.push({id: d.appId, key: key, symbol: /^hdmi/.test(key) ? 'hdmi' : 'usb', connected: d.connected !== false,
+              plugged: d.hdmiPlugIn !== false,
               // A name the person gave the input on the TV ("PS5"), if any.
-              if (d.label && !/^hdmi\s*\d$/i.test(d.label)) list[i].label = d.label;
-            }
+              label: d.label && !/^hdmi\s*\d$/i.test(d.label) ? d.label : port});
           }
         }
         done(list);
