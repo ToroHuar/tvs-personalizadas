@@ -293,7 +293,7 @@
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var weather = null;   // {t, words}
-  var feed = null, feedAt = 0, feedFailed = false;
+  var feed = null, feedAt = 0, feedFailed = false, feedShown = '';
 
   function two(n) { return n < 10 ? '0' + n : '' + n; }
   function greeting(h) { return h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches'; }
@@ -967,8 +967,10 @@
         feed = j;
         feedAt = Date.now();
         feedFailed = false;
+        var text = JSON.stringify(j);
         try { localStorage.setItem(FEED_KEY, JSON.stringify({at: feedAt, feed: j})); } catch (e) {}
-        render(feed);
+        // The same news redrawn costs ~250 ms of layout and paint on the TV (2026-12-12): only what changed is drawn.
+        if (text !== feedShown) { feedShown = text; render(feed); } else renderEstado();
       } else {
         feedFailed = true;
         if (!feed) {
@@ -1482,7 +1484,7 @@
   // menu crawled). It loses the focus, though: until it comes back, nothing turns.
   var blurred = false;
   function settle() {
-    var cls = 'listo hecho' + (document.hidden || blurred ? ' quieto' : '');
+    var cls = 'listo hecho' + (document.hidden || blurred || entrando ? ' quieto' : '');
     if (root.className !== cls) root.className = cls;
   }
   window.addEventListener('blur', function () { blurred = true; if (welcomed) settle(); });
@@ -1588,7 +1590,7 @@
     root.style.transition = 'opacity 700ms cubic-bezier(.45,.05,.25,1)';
     root.style.opacity = '1';
     later(function () { root.style.webkitTransition = root.style.transition = root.style.opacity = ''; }, 760);
-    if (CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
+    if (CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); later(prepaint, 1300); }
   }
   function opened(p) {
     if (p.aurora === 'espera') { arm(); wanted = false; return true; }
@@ -1599,9 +1601,32 @@
   }
 
   function refresh() {
+    clearTimeout(refreshT);
     loadFeed();
     loadWeather();
     apps();
+  }
+  /** Coming back she shows what she had and rises; the news is fetched once she is up. Redrawing it as she came in
+   *  stalled the screen twice (+100..+275 ms, +530..+750 ms) right as the TV switched to her: the hang Tony saw. */
+  var refreshT = 0;
+  function refreshSoon() {
+    clearTimeout(refreshT);
+    refreshT = setTimeout(function () { if (!document.hidden) { refresh(); prepaint(); } }, 1300);
+  }
+  /** fn once the TV gives frames at an even pace again: after switching apps it stalls 120-250 ms a couple of times
+   *  in the first ~0.5 s (repainting a page it had set aside, measured 2026-12-12). Anything moving then looks hung;
+   *  a still screen doesn't. */
+  var entrando = false, entradaN = 0;
+  function fluido(fn) {
+    var n = 0, last = 0, t0 = Date.now(), my = ++entradaN;
+    var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame;
+    (function f() {
+      if (my !== entradaN || document.hidden) return;
+      var now = Date.now();
+      n = last && now - last < 26 ? n + 1 : 0;
+      last = now;
+      if (n >= 5 || now - t0 > 900) fn(); else raf(f);
+    })();
   }
   // The row comes from the last list the TV gave, at once; the TV's answer (which can take a while just after it
   // turns on) only redraws it when something changed.
@@ -1638,13 +1663,23 @@
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
       hush('oculta');
-      if (welcomed) velar();
+      entrando = false; entradaN++;
+      if (welcomed && localStorage.getItem('aurora.entrada') !== 'sinvelo') velar();   // PRUEBA A/B con Tony
       return;
     }
-    lastMinute = -1; tick(); refresh();
-    if (armed) { soltar(); cue(); return; }
-    if (welcomed) alzar();
-    if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
+    lastMinute = -1; tick();
+    if (armed) { refresh(); soltar(); cue(); return; }
+    refreshSoon();
+    if (!welcomed) return;
+    // Still (rings paused, the veil held) while the TV settles; then she rises and the core says hello.
+    entrando = true;
+    settle();
+    fluido(function () {
+      entrando = false;
+      settle();
+      alzar();
+      if (CALMA) { onda(HOLO, 120); onda(HOLO, 540); onda(VOZ, 960); }
+    });
   });
   document.addEventListener('webOSRelaunch', function (e) {
     vlog('relaunch ' + JSON.stringify(launchParams(e)));
@@ -1661,7 +1696,7 @@
     if (sheetOpen) closeSheet();
     if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
-    refresh();
+    if (armed) refresh(); else refreshSoon();
     // Asleep and opened by hand (from LG's apps, or Home): it greets.
     if (armed) { wanted = true; cue(); }
   });
