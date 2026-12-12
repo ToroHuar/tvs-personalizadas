@@ -973,9 +973,8 @@
   // MARK: - The row of apps and inputs
 
   var fila = el('div', 'ab apps sube', root);
-  // Calm: centred under the core, wide enough for the store and Source beside the apps and inputs.
-  var FILA_W = CALMA ? 1338 : 1138;
-  var FILA_X = CALMA ? 291 : SALA ? 698 : 84;
+  var FILA_W = 1138;
+  var FILA_X = CALMA ? 391 : SALA ? 698 : 84;
   at(fila, FILA_X, 884);
   fila.style.width = FILA_W + 'px';
   var cap = el('div', 'ab foco-cap sube', root);
@@ -1020,6 +1019,7 @@
     var line = svgIn(t, 'borde');
     var on = el('div', 'on', t);
     el('div', 'glow', on);
+    el('div', 'piso', on);   // the light it casts under itself
     el('div', 'f2', on);
     var bright = svgIn(on, 'borde');
     var lg = el('div', 'lg', t);
@@ -1081,13 +1081,7 @@
     for (i = 0; i < apps.length && list.length < 5; i++) {
       if (byId[apps[i].id]) list.push({id: apps[i].id, title: apps[i].title, icon: apps[i].icon, color: apps[i].color, kind: 'app'});
     }
-    // The first inputs in use, one press away; Source has them all. The narrow classic row keeps one.
-    var hdmi = 0, maxHdmi = CALMA ? 2 : 1;
-    for (i = 0; i < inputs.length && hdmi < maxHdmi; i++) {
-      if (inputs[i].key === 'live' || !inputs[i].connected) continue;
-      list.push(inputTile(inputs[i]));
-      hdmi++;
-    }
+    // The inputs live in Source (Tony, 2026-12-12: fewer buttons, easier for his parents too).
     list.push({id: 'entradas', title: 'Entradas', kind: 'entradas', color: '#4fd8ff'});
     list.push({id: TIENDA, title: 'Tienda de apps', kind: 'tienda', color: '#4fd8ff'});
     list.push({id: 'todas', title: 'Todas las apps', kind: 'todas', color: '#4fd8ff'});
@@ -1122,8 +1116,8 @@
     for (var i = 0; i < row.length; i++) {
       var r = row[i], on = i === focus;
       r.el.className = 'app' + (on ? ' foco' : '');
-      // The focused tile grows and rises; its neighbours step aside, as in the mockup.
-      move(r.el, on ? 0 : i < focus ? -10 : 10, on ? -8 : 0, on ? 1.05 : 1);
+      // The focused tile grows and rises, clearly, so anyone sees where they are; its neighbours step aside for it.
+      move(r.el, on ? 0 : i < focus ? -22 : 22, on ? -14 : 0, on ? 1.15 : 1);
     }
     if (entradasOpen) { showInFocus(); return; }   // the caption speaks for Source's panel while it is open
     var f = row[focus];
