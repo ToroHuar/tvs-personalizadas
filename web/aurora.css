@@ -320,30 +320,48 @@ html.aurora #stage { display: none; }
 #aurora .ahora .lin.ve { opacity: 1; -webkit-transform: none; transform: none;
   -webkit-transition: opacity 1100ms cubic-bezier(.45,.05,.25,1) 500ms, -webkit-transform 1100ms cubic-bezier(.22,1,.36,1) 500ms;
   transition: opacity 1100ms cubic-bezier(.45,.05,.25,1) 500ms, transform 1100ms cubic-bezier(.22,1,.36,1) 500ms; }
-#aurora .ahora .k, #aurora .aviso .k { font-family: Michroma, sans-serif; font-size: 13px; letter-spacing: .2em; text-transform: uppercase;
+#aurora .ahora .k { font-family: Michroma, sans-serif; font-size: 13px; letter-spacing: .2em; text-transform: uppercase;
   color: #a493ff; white-space: nowrap; }
 #aurora .ahora .k.mp { color: #4fd8ff; }
 #aurora .ahora .ti { font-weight: 300; font-size: 34px; line-height: 1.25; margin-top: 8px; color: #e4f5ff;
   overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 
-/* Notices: only while they matter. */
-#aurora .aviso { opacity: 0; -webkit-transform: translateY(16px); transform: translateY(16px); will-change: opacity, transform;
-  -webkit-transition: opacity 600ms cubic-bezier(.55,0,1,.45), -webkit-transform 600ms cubic-bezier(.55,0,1,.45);
-  transition: opacity 600ms cubic-bezier(.55,0,1,.45), transform 600ms cubic-bezier(.55,0,1,.45); }
-#aurora.listo .aviso.ve { opacity: 1; -webkit-transform: none; transform: none;
-  -webkit-transition: opacity 1000ms cubic-bezier(.45,.05,.25,1), -webkit-transform 1100ms cubic-bezier(.22,1,.36,1);
-  transition: opacity 1000ms cubic-bezier(.45,.05,.25,1), transform 1100ms cubic-bezier(.22,1,.36,1); }
-#aurora .aviso > .c { position: relative; }
-#aurora .aviso.av-p .k { color: #ff5a66; }
-#aurora .aviso.av-v .k { color: #5cf2c2; }
-#aurora .aviso .ti { font-size: 30px; font-weight: 400; line-height: 1.2; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#aurora .aviso .su { font-size: 21px; font-weight: 300; color: #a3c3d8; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#aurora .aviso .su .up, #aurora .dia .up { color: #5cf2c2; font-family: PlexMono, monospace; font-size: 19px; }
-#aurora .aviso.av-v > .c { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-#aurora .aviso .mini, #aurora .dia .mini { position: relative; width: 128px; height: 72px; -webkit-flex: none; flex: none; margin-right: 20px;
+/* The cards either side of the core (2026-12-12): they take turns by themselves. The one that goes is drawn into the
+   core (it shrinks towards it, faster as it goes, and goes out); the one that comes grows where it lands, a little higher
+   or lower, with a soft last overshoot. Only transform and opacity, each card on its own layer. */
+#aurora .lado { width: 520px; height: 200px; opacity: 0; will-change: opacity;
+  -webkit-transition: opacity 1000ms cubic-bezier(.45,.05,.25,1); transition: opacity 1000ms cubic-bezier(.45,.05,.25,1); }
+#aurora.listo .lado { opacity: 1; }
+#aurora .tarjeta { position: absolute; left: 0; top: 0; width: 520px; height: 200px; opacity: 0; will-change: transform, opacity;
+  -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%; }
+#aurora .lado-i .tarjeta.va { -webkit-transform-origin: 100% 50%; transform-origin: 100% 50%; }
+#aurora .lado-d .tarjeta.va { -webkit-transform-origin: 0 50%; transform-origin: 0 50%; }
+#aurora .tarjeta.va { -webkit-transition: -webkit-transform 1000ms cubic-bezier(.6,.02,.86,.36), opacity 760ms cubic-bezier(.55,0,1,.45) 160ms;
+  transition: transform 1000ms cubic-bezier(.6,.02,.86,.36), opacity 760ms cubic-bezier(.55,0,1,.45) 160ms; }
+#aurora .tarjeta.ve { -webkit-transition: -webkit-transform 1350ms cubic-bezier(.18,1.22,.4,1), opacity 800ms cubic-bezier(.45,.05,.25,1);
+  transition: transform 1350ms cubic-bezier(.18,1.22,.4,1), opacity 800ms cubic-bezier(.45,.05,.25,1); }
+#aurora .tarjeta .k { font-family: Michroma, sans-serif; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: #4fd8ff; white-space: nowrap; }
+#aurora .tarjeta.t-hoy .k { color: #ff5a66; }
+#aurora .tarjeta.t-toca .k { color: #4fd8ff; }
+#aurora .tarjeta.t-vid .k { color: #5cf2c2; }
+#aurora .tarjeta.t-itch .k { color: #ffb341; }
+#aurora .tarjeta.t-red .k { color: #a493ff; }
+#aurora .tarjeta .ti { font-size: 30px; font-weight: 400; line-height: 1.2; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurora .tarjeta .su { font-size: 21px; font-weight: 300; color: #a3c3d8; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurora .tarjeta .up, #aurora .dia .up { color: #5cf2c2; font-family: PlexMono, monospace; font-size: 19px; }
+#aurora .tarjeta .su .num { font-family: PlexMono, monospace; color: #e4f5ff; }
+#aurora .tarjeta .cifra { margin-top: 12px; white-space: nowrap; }
+#aurora .tarjeta .cifra b { font-family: Michroma, sans-serif; font-weight: 400; font-size: 34px; color: #f1faff; letter-spacing: .02em; }
+#aurora .tarjeta.t-itch .cifra b { color: #ffd88f; text-shadow: 0 0 22px rgba(255,179,65,.35); }
+#aurora .tarjeta .cifra span { font-size: 19px; font-weight: 300; color: #a3c3d8; margin: 0 22px 0 10px; }
+#aurora .tarjeta .cifra .up { margin: 0; }
+#aurora .tarjeta .cifra.grande { margin-top: 18px; }
+#aurora .tarjeta .cifra.grande b { font-size: 48px; text-shadow: 0 0 26px rgba(79,216,255,.35); }
+#aurora .tarjeta.t-vid > .c { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+#aurora .tarjeta .mini, #aurora .dia .mini { position: relative; width: 128px; height: 72px; -webkit-flex: none; flex: none; margin-right: 20px;
   background: #06121e center / cover no-repeat; border: 1px solid rgba(79,216,255,.35); }
-#aurora .aviso .mini b, #aurora .dia .mini b { position: absolute; right: 5px; bottom: 4px; font-family: PlexMono, monospace; font-weight: 400; font-size: 13px; color: #fff; }
-#aurora .aviso .x { -webkit-flex: 1; flex: 1; min-width: 0; }
+#aurora .tarjeta .mini b, #aurora .dia .mini b { position: absolute; right: 5px; bottom: 4px; font-family: PlexMono, monospace; font-weight: 400; font-size: 13px; color: #fff; }
+#aurora .tarjeta .x { -webkit-flex: 1; flex: 1; min-width: 0; }
 
 
 /* The core alone in the middle; notices either side of it, in a quiet frame. */
@@ -352,19 +370,25 @@ html.aurora #stage { display: none; }
 .calma #aurora .ahora { left: 260px; top: 772px; width: 1400px; text-align: center; }
 .calma #aurora .ahora .tk { height: 96px; }
 .calma #aurora .ahora .ti { font-size: 32px; -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; }
-.calma #aurora .aviso { top: 346px; width: 520px; height: 200px; }
-.calma #aurora .aviso.av-p { left: 84px; }
-.calma #aurora .aviso.av-v { left: 1316px; }
-.calma #aurora .aviso .fondo { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+.calma #aurora .lado { top: 346px; }
+.calma #aurora .lado-i { left: 84px; }
+.calma #aurora .lado-d { left: 1316px; }
+.calma #aurora .tarjeta .fondo { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   background: linear-gradient(158deg, rgba(79,216,255,.07), rgba(10,34,56,.28) 40%, rgba(3,12,22,.42));
   -webkit-clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
   clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); }
-.calma #aurora .aviso > .c { padding: 30px 32px 0; }
-.calma #aurora .aviso.av-v > .c { -webkit-flex-direction: row-reverse; flex-direction: row-reverse; text-align: right; }
-.calma #aurora .aviso.av-v .mini { margin: 0 0 0 20px; }
-.calma #aurora .aviso.av-p .ti { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.calma #aurora .aviso.av-v .ti { font-size: 28px; }
-.calma #aurora .aviso.av-v .su { white-space: normal; line-height: 1.3; }
+/* the content in the middle of its frame, whatever it says */
+.calma #aurora .tarjeta > .c { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 0 32px 4px;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; }
+.calma #aurora .tarjeta.t-vid > .c { -webkit-flex-direction: row; flex-direction: row; }
+.calma #aurora .lado-d .tarjeta > .c { text-align: right; }
+.calma #aurora .lado-d .tarjeta.t-vid > .c { -webkit-flex-direction: row-reverse; flex-direction: row-reverse; }
+.calma #aurora .lado-d .tarjeta .mini { margin: 0 0 0 20px; }
+.calma #aurora .lado-d .tarjeta .cifra span { margin: 0 0 0 10px; }
+.calma #aurora .lado-d .tarjeta .cifra b { margin-left: 22px; }
+.calma #aurora .tarjeta.t-hoy .ti, .calma #aurora .tarjeta.t-toca .ti { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.calma #aurora .tarjeta.t-vid .ti { font-size: 26px; }
+.calma #aurora .tarjeta.t-vid .su { white-space: normal; line-height: 1.3; }
 
 
 #aurora .dia { left: 0; top: 0; width: 1920px; height: 1080px; padding: 120px 84px 0; background: #00050a;

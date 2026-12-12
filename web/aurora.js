@@ -457,44 +457,148 @@
   // MARK: - Calm: what matters now
   //
   // The headline of the moment (only those marked important; when there are several they take turns, crossfading),
-  // and two notices that only exist while they matter, either side of the core: the pending task that is for today and
-  // the video that is taking off. They come and go with a fade; nothing else on the screen moves to make room.
+  // and a card either side of the core that takes turns by itself (2026-12-12): every few seconds one of them is drawn
+  // into the core (it shrinks towards it and goes out) and another grows a little higher or lower on that side. Never
+  // a slide. They go through what is for today, his videos with their views, his itch games, the channel and any other
+  // network the Razer brings (`redes`: TikTok comes in there the day it has numbers).
 
-  var ahora = null, avisoP = null, avisoV = null, dia = null;
+  var ahora = null, ladoI = null, ladoD = null, dia = null;
   var tk = {list: [], i: 0, lines: [], on: 0, timer: 0};
   var TURN = 14000;
 
   function noticiaHTML(n) {
     return '<div class="k' + (n.mp ? ' mp' : '') + '">' + esc(n.k) + '</div><div class="ti">' + esc(n.ti) + '</div>';
   }
-  function pendHTML(p) {
-    return '<div class="k">Para hoy</div><div class="ti">' + esc(p.ti) + '</div>' + (p.su ? '<div class="su">' + esc(p.su) + '</div>' : '');
+
+  var miniaturas = {};
+
+  /** What the cards go through, the kinds taking turns so two alike rarely meet: [{key, cls, html}]. */
+  function tarjetas(d) {
+    var grupos = [[], [], [], []], i, it;
+    it = (d.pendientes && d.pendientes.items) || [];
+    for (i = 0; i < it.length && grupos[0].length < 4; i++) {
+      var hoy = it[i].tipo === 'hoy' || it[i].urgente;
+      grupos[0].push({key: 'p' + it[i].ti, cls: hoy ? 't-hoy' : 't-toca',
+        html: '<div class="k">' + (hoy ? 'Para hoy' : 'Te toca') + '</div><div class="ti">' + esc(it[i].ti) + '</div>' +
+            (it[i].su ? '<div class="su">' + esc(it[i].su) + '</div>' : '')});
+    }
+    it = (d.videos && d.videos.items) || [];
+    for (i = 0; i < it.length && i < 5; i++) {
+      var v = it[i], corto = /#shorts/i.test(v.ti || '');
+      if (v.img && !miniaturas[v.img]) { miniaturas[v.img] = new Image(); miniaturas[v.img].src = v.img; }   // ready before it grows
+      grupos[1].push({key: 'v' + v.ti, cls: 't-vid',
+        html: (v.img ? '<div class="mini" style="background-image:url(\'' + esc(v.img) + '\')"><b>' + esc(v.dur || '') + '</b></div>' : '') +
+            '<div class="x"><div class="k">YouTube · ' + (corto ? 'Short' : 'Video') + '</div><div class="ti">' + esc((v.ti || '').replace(/\s*#shorts\b/i, '')) + '</div>' +
+            '<div class="su"><span class="num">' + thousands(v.vistas) + '</span> vistas' + (v.hoy ? ' <span class="up">▲ ' + thousands(v.hoy) + ' hoy</span>' : '') +
+            (v.notorio ? ' · ' + esc(v.notorio) : '') + '</div></div>'});
+    }
+    it = (d.itch && d.itch.items) || [];
+    for (i = 0; i < it.length && i < 4; i++) {
+      grupos[2].push({key: 'i' + it[i].ti, cls: 't-itch',
+        html: '<div class="k">itch.io</div><div class="ti">' + esc(it[i].ti) + '</div><div class="cifra"><b>' + thousands(it[i].vistas) +
+            '</b><span>visitas</span>' + (it[i].descargas ? '<b>' + thousands(it[i].descargas) + '</b><span>descargas</span>' : '') +
+            (it[i].hoy ? '<span class="up">▲ ' + thousands(it[i].hoy) + ' hoy</span>' : '') + '</div>'});
+    }
+    // The channel and the other networks: one card per network, its main number big and the rest beside it.
+    it = d.redes || [];
+    var porRed = {}, orden = [];
+    for (i = 0; i < it.length; i++) {
+      var r = it[i];
+      if (r.red === 'itch.io' && grupos[2].length) continue;   // its games already say it
+      if (!porRed[r.red]) { porRed[r.red] = []; orden.push(r.red); }
+      porRed[r.red].push(r);
+    }
+    for (i = 0; i < orden.length; i++) {
+      var rs = porRed[orden[i]], h = '<div class="k">' + esc(orden[i]) + '</div><div class="cifra grande">';
+      for (var j = 0; j < rs.length && j < 2; j++) h += '<b>' + thousands(rs[j].v) + '</b><span>' + esc(rs[j].em) + '</span>';
+      h += '</div>' + (rs[0].d ? '<div class="su">' + esc(rs[0].d) + '</div>' : '');
+      grupos[3].push({key: 'r' + orden[i], cls: 't-red', html: h});
+    }
+    var out = [], largo = Math.max(grupos[0].length, grupos[1].length, grupos[2].length, grupos[3].length);
+    for (var k = 0; k < largo; k++) for (var g = 0; g < 4; g++) if (k < grupos[g].length) out.push(grupos[g][k]);
+    return out;
   }
-  function vidHTML(v) {
-    return (v.img ? '<div class="mini" style="background-image:url(\'' + esc(v.img) + '\')"><b>' + esc(v.dur || '') + '</b></div>' : '') +
-        '<div class="x"><div class="k">Tu video</div><div class="ti">' + esc(v.ti) + '</div>' +
-        '<div class="su"><span class="up">▲ ' + thousands(v.hoy) + ' hoy</span> · ' + esc(v.notorio) + '</div></div>';
+
+  // Each side: two cards that take turns (one going into the core while the other grows), at heights that change.
+  var ROT = {list: [], i: 0, lados: [], turno: 0, on: false};
+  var ROT_CADA = 6500;                    // one side changes every 6.5 s, the sides by turns: each card stays 13 s
+  var ALTOS = [-104, -36, 36, 112];       // where a card can grow, from the middle of its side (px)
+
+  function lado(e, izq) {
+    var L = {izq: izq, cards: [], on: 0, alto: izq ? 0 : 3, key: '', cls: '', ocupado: false};
+    for (var i = 0; i < 2; i++) {
+      var c = el('div', 'tarjeta', e);
+      el('div', 'fondo', c);
+      outline(svgIn(c, 'borde'), 520, 200, 18, false);
+      el('div', 'c', c);
+      L.cards.push(c);
+    }
+    return L;
+  }
+  function xf(e, x, y, s, o) {
+    e.style.webkitTransform = e.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+    e.style.opacity = o;
+  }
+  /** Drawn into the core: it shrinks towards the core's side and its height, faster as it goes, and goes out. */
+  function absorber(L) {
+    var c = L.cards[L.on], y = ALTOS[L.alto];
+    c.className = 'tarjeta va ' + L.cls;   // it keeps its colours while it goes
+    xf(c, L.izq ? 70 : -70, Math.round(y * 0.35), 0.12, 0);
+  }
+  /** Born where it goes: small, from a point near the core's side, growing with a last, soft overshoot. */
+  function crecer(L, t) {
+    var c = L.cards[L.on], prev = L.alto, a;
+    // somewhere clearly else on its side, so the one coming and the one going hardly cross
+    do { a = Math.floor(Math.random() * ALTOS.length); } while (Math.abs(a - prev) < 2);
+    L.alto = a;
+    L.key = t.key;
+    L.cls = t.cls;
+    L.ocupado = false;
+    c.className = 'tarjeta';   // no transition while it is set small, out of sight
+    c.lastChild.innerHTML = t.html;
+    xf(c, L.izq ? 36 : -36, ALTOS[a], 0.5, 0);
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      c.className = 'tarjeta ve ' + t.cls;
+      xf(c, 0, ALTOS[a], 1, 1);
+    }); });
+  }
+  function siguiente(otra) {
+    var l = ROT.list;
+    for (var n = 0; n < l.length; n++) {
+      var t = l[ROT.i % l.length];
+      ROT.i = (ROT.i + 1) % l.length;
+      if (t.key !== otra || l.length < 2) return t;
+    }
+    return null;
+  }
+  function turnar(L) {
+    if (L.ocupado) return;   // still changing: one change at a time per side
+    var t = siguiente(ROT.lados[L.izq ? 1 : 0].key);
+    if (!t) return;
+    L.ocupado = true;
+    if (L.key) absorber(L);
+    L.on = 1 - L.on;
+    // the new one is born as the old one is nearly gone
+    setTimeout(function () { crecer(L, t); }, L.key ? 650 : 0);
+  }
+  function rotaOk() {
+    return / ?listo/.test(root.className) && !/quieto|dormido/.test(root.className) && !diaOpen && !document.hidden &&
+        !/ (hoja|responde)\b/.test(document.documentElement.className);
+  }
+  function rotar() {
+    if (!rotaOk() || ROT.list.length < 2) return;
+    turnar(ROT.lados[ROT.turno]);
+    ROT.turno = 1 - ROT.turno;
   }
 
   function buildCalm() {
     ahora = el('div', 'ab ahora sube', root);
     var box = el('div', 'tk', ahora);
     tk.lines = [el('div', 'lin', box), el('div', 'lin', box)];
-    avisoP = el('div', 'ab aviso av-p', root);
-    avisoV = el('div', 'ab aviso av-v', root);
-    el('div', 'fondo', avisoP); outline(svgIn(avisoP, 'borde'), 520, 200, 18, false);
-    el('div', 'fondo', avisoV); outline(svgIn(avisoV, 'borde'), 520, 200, 18, false);
-    el('div', 'c', avisoP);
-    el('div', 'c', avisoV);
+    ladoI = el('div', 'ab lado lado-i', root);
+    ladoD = el('div', 'ab lado lado-d', root);
+    ROT.lados = [lado(ladoI, true), lado(ladoD, false)];
     buildDia();
-  }
-
-  /** Shows the notice with this content, or lets it go. True when it has just arrived. */
-  function aviso(e, html) {
-    var c = e.lastChild, was = / ve$/.test(e.className);
-    if (html) { if (c.innerHTML !== html) c.innerHTML = html; if (!was) e.className += ' ve'; return !was; }
-    if (was) e.className = e.className.replace(/ ve$/, '');
-    return false;
   }
 
   function turnHeadline() {
@@ -518,13 +622,26 @@
       clearInterval(tk.timer);
       if (t.length > 1) tk.timer = setInterval(function () { if (!document.hidden) turnHeadline(); }, TURN);
     }
-    var u = urgentes(d), n = notorios(d);
-    var newP = aviso(avisoP, u.length ? pendHTML(u[0]) : '');
-    var newV = aviso(avisoV, n.length ? vidHTML(n[0]) : '');
+    var u = urgentes(d), n = notorios(d), antes = ROT.list.length;
+    ROT.list = tarjetas(d);
+    // What is for today goes first on the left, as soon as it arrives.
+    var nueva = !!u.length && u[0].ti !== ROT.prevU;
+    ROT.prevU = u.length ? u[0].ti : '';
+    if (!antes && ROT.list.length) {
+      // The first two at once, under the welcome's fade (the side layers fade in with it).
+      turnar(ROT.lados[0]);
+      turnar(ROT.lados[1]);
+    } else if (nueva && welcomed) {
+      ROT.i = 0;
+      turnar(ROT.lados[0]);
+      ROT.turno = 1;
+    }
+    if (!ROT.on) { ROT.on = true; setInterval(rotar, ROT_CADA); }
     setMood(u.length ? 'hoy' : n.length ? 'record' : '');
     // Something new while he is looking: a wave of its colour leaves the core towards it.
-    if (welcomed && newP) onda(AMBAR);
-    else if (welcomed && newV) onda(VERDE);
+    if (welcomed && nueva) onda(AMBAR);
+    else if (welcomed && n.length && n[0].ti !== ROT.prevN) onda(VERDE);
+    ROT.prevN = n.length ? n[0].ti : '';
     renderDia(d);
   }
 
@@ -1237,7 +1354,7 @@
     var s = sats.children, p = paneles.children, i;
     for (i = 0; i < s.length; i++) order.push([s[i], 1000 + i * 90]);
     for (i = 0; i < p.length; i++) order.push([p[i], 1100 + i * 160]);
-    if (CALMA) order.push([ahora, 1000 + after], [avisoP, 1300 + after], [avisoV, 1450 + after]);
+    if (CALMA) order.push([ahora, 1000 + after], [ladoI, 1300 + after], [ladoD, 1450 + after]);
     order.push([fila, 1500 + after], [cap, 1700 + after]);
     if (pie) order.push([pie, 1700]);
     for (i = 0; i < order.length; i++) order[i][0].style.webkitTransitionDelay = order[i][0].style.transitionDelay = order[i][1] + 'ms';
