@@ -871,8 +871,12 @@
   }
   if (CALMA) buildCalm();
 
-  var FAVS = ['youtube.leanback.v4', 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
+  // YouTube without ads: youtube-webos installed under its own id (io.torohuar.youtube), since on webOS 25 LG's native
+  // YouTube wins over a developer app with the same id. Where it is installed, LG's YouTube leaves the row.
+  var YT_LIBRE = 'io.torohuar.youtube', YT_LG = 'youtube.leanback.v4';
+  var FAVS = [YT_LIBRE, YT_LG, 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
   var LOGO = {
+    'io.torohuar.youtube': {b: '#ff0033', img: 'icons/youtube.png', h: 34},
     'youtube.leanback.v4': {b: '#ff0033', img: 'icons/youtube.png', h: 34},
     'netflix': {b: '#e50914', img: 'icons/netflix.svg', h: 56},
     'amazon': {b: '#00a8e1', img: 'icons/prime.png', h: 46},
@@ -951,6 +955,7 @@
   function buildRow(apps, inputs) {
     var byId = {}, i, list = [];
     for (i = 0; i < apps.length; i++) byId[apps[i].id] = apps[i];
+    if (byId[YT_LIBRE]) byId[YT_LG] = null;
     var favs = C.shelfApps && C.shelfApps.length ? C.shelfApps : FAVS;
     for (i = 0; i < favs.length && list.length < 5; i++) {
       var a = byId[favs[i]];
