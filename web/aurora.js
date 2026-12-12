@@ -1302,8 +1302,31 @@
     root.style.opacity = '0';
     later(function () { arm(); wanted = true; cue(); }, 470);
   }
+  /** Back from another app (the watcher opens it with {aurora: 'vuelve'}): the welcome is for turning the TV on, so
+   *  the finished screen just fades in, even when webOS closed Aurora behind a heavy app and it starts again. */
+  function appear() {
+    gen++;
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    timers = [];
+    hush();
+    armed = wanted = false;
+    unstage();
+    clearWelcome();
+    cab.style.visibility = '';
+    welcomed = true;
+    root.style.webkitTransition = root.style.transition = '';
+    root.style.opacity = '0';
+    settle();
+    window.getComputedStyle(root).opacity;
+    root.style.webkitTransition = 'opacity 700ms cubic-bezier(.45,.05,.25,1)';
+    root.style.transition = 'opacity 700ms cubic-bezier(.45,.05,.25,1)';
+    root.style.opacity = '1';
+    later(function () { root.style.webkitTransition = root.style.transition = root.style.opacity = ''; }, 760);
+    if (CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
+  }
   function opened(p) {
     if (p.aurora === 'espera') { arm(); wanted = false; return true; }
+    if (p.aurora === 'vuelve') { if (armed) appear(); return false; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
     return false;
@@ -1386,6 +1409,7 @@
     loadVoice();
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
+    if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
     cue();
   }
   var started = false;
