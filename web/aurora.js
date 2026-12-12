@@ -1339,6 +1339,7 @@
 
   /** Staggers what comes out of the black: the light first, then the core, the words, the numbers and the row. */
   function welcome() {
+    vlog('welcome');
     var g = ++gen;
     // Calm: the greeting speaks first and the rest comes out as it rises to its corner.
     var after = grande ? GREETED_MS - 1400 : 0;
@@ -1419,6 +1420,16 @@
   // and mastered on the G14 (aurora.local/voz/, out of git, listed by the build in CONFIG.auroraVoz). Loaded with the
   // greeting it goes with, so it starts on time.
   var voz = null;
+  // Diagnosis (2026-12-12: «Bienvenido, Tony» stopped at «To-» right after turning the TV on): every voice event and
+  // whoever silenced it, last 80, in localStorage 'aurora.vozlog'. Remove once the cause is known.
+  function vlog(m) {
+    try {
+      var l = JSON.parse(localStorage.getItem('aurora.vozlog') || '[]'), d = new Date();
+      l.push(d.toTimeString().slice(0, 8) + '.' + ('00' + d.getMilliseconds()).slice(-3) + ' ' + m +
+             (voz ? ' t=' + voz.currentTime.toFixed(2) : '') + ' vis=' + document.visibilityState);
+      localStorage.setItem('aurora.vozlog', JSON.stringify(l.slice(-80)));
+    } catch (e) {}
+  }
   function voiceFor() {
     var h = new Date().getHours();
     var k = (forma.hora ? (h >= 5 && h < 12 ? 'dias' : h >= 12 && h < 19 ? 'tardes' : 'noches') : 'bienvenido') + '-' + forma.n.toLowerCase();
@@ -1432,9 +1443,13 @@
     voz = null;
     if (!src) return;
     try { voz = new Audio(); voz.preload = 'auto'; voz.src = src; voz.load(); } catch (e) { voz = null; }
+    if (voz) ['play', 'playing', 'pause', 'ended', 'waiting', 'stalled', 'suspend', 'error', 'abort', 'emptied']
+      .forEach(function (ev) { voz.addEventListener(ev, function () { vlog(ev + (ev === 'error' && voz.error ? ' ' + voz.error.code : '')); }); });
+    vlog('carga ' + src);
   }
   /** Only with the big greeting on screen and its letters coming out: never in the black, never behind. */
   function say() {
+    vlog('say ' + (voz ? 'rs=' + voz.readyState : 'sin voz') + ' grande=' + !!grande + ' cls=' + root.className);
     if (!voz || document.hidden || !grande || root.className !== 'listo') return;
     try {
       voz.currentTime = 0;
@@ -1443,8 +1458,9 @@
     } catch (e) {}
   }
   /** Silent and back at the start, so it never goes on from halfway. */
-  function hush() {
+  function hush(por) {
     if (!voz) return;
+    if (!voz.paused) vlog('hush ' + por);
     try { voz.pause(); voz.currentTime = 0; } catch (e) {}
   }
 
@@ -1503,7 +1519,7 @@
     gen++;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
-    hush();
+    hush('arm');
     if (sheetOpen) closeSheet();
     if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
@@ -1543,7 +1559,7 @@
     gen++;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
-    hush();
+    hush('appear');
     armed = wanted = false;
     unstage();
     clearWelcome();
@@ -1597,6 +1613,7 @@
   // and the core says hello with its waves.
   var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
+    vlog('visibilidad');
     if (welcomed) settle();
     if (document.hidden) {
       hiddenAt = Date.now();
@@ -1605,7 +1622,7 @@
       if (!armed && !welcomed) { arm(); wanted = true; return; }
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
-      hush();
+      hush('oculta');
       return;
     }
     lastMinute = -1; tick(); refresh();
@@ -1613,6 +1630,7 @@
     if (welcomed && CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); prepaint(); }
   });
   document.addEventListener('webOSRelaunch', function (e) {
+    vlog('relaunch ' + JSON.stringify(launchParams(e)));
     // With handlesRelaunch the app comes to the front itself: without this, opening it again while it runs behind
     // LG's menu (Home, or the Razer's watcher) answers yes and shows nothing (as home.js does).
     var p = launchParams(e);
@@ -1633,6 +1651,7 @@
 
   // Fonts first: the satellites are placed by their measured width.
   function start() {
+    vlog('inicio ' + JSON.stringify(launchParams()));
     tick();
     loadFeed();
     apps(true);
