@@ -1523,6 +1523,7 @@
   /** Back to black, as before the first welcome, and ready for the next one: nothing moves, nothing sounds. */
   function arm() {
     gen++;
+    entrando = false; entradaN++;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('arm');
@@ -1547,9 +1548,21 @@
     tick();
     loadVoice();
   }
+  /** The TV went off: quiet and silent, nothing open, waiting for 'saludo'. Asleep before any welcome it stays so. */
+  function dormir() {
+    wanted = false;
+    esperaAt = Date.now();
+    if (armed) return;
+    if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
+    if (diaOpen) openDia(false);
+    if (CALMA) listening(false);
+    hush('espera');
+  }
   /** On screen with something else showing: it fades out first, so the welcome comes out of the black again. */
   function rewelcome() {
     wanted = true;
+    entrando = false; entradaN++;   // a coming-back entrance still waiting would put the home back over the black
     if (armed) { cue(); return; }
     // From here it is on its way to the black: another greeting meanwhile changes nothing, and covered now it goes
     // straight to the black (the fade's own step is then forgotten).
@@ -1582,7 +1595,10 @@
     if (CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); later(prepaint, 1300); }
   }
   function opened(p) {
-    if (p.aurora === 'espera') { arm(); wanted = false; esperaAt = Date.now(); return true; }
+    // The TV is off: nothing greets until it comes on, but the screen stays as it is. The black drawn now never reaches
+    // the panel (frames aren't shown with it off), so on coming on the TV showed the last one it did show, the home,
+    // then cut to black for the welcome (Tony, 2026-12-13 14:46). Kept as it is, 'saludo' fades it out instead.
+    if (p.aurora === 'espera') { dormir(); return true; }
     if (p.aurora === 'vuelve') { if (armed) appear(); return false; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
