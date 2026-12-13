@@ -733,19 +733,6 @@
     if (toque) play(toque, 'ab toque', 'ab toque va');
   }
 
-  // Back with Home she comes up dark and rises (see .velo in aurora.css). Laid as she hides: a hidden page may not
-  // draw again before the TV shows her, and laying it then could flash her finished first.
-  var velo = el('div', 'ab velo', root), veloT = 0;
-  function velar() { clearTimeout(veloT); velo.className = 'ab velo puesto'; }
-  function soltar() { clearTimeout(veloT); velo.className = 'ab velo'; }
-  function alzar() {
-    if (velo.className !== 'ab velo puesto') return;
-    window.getComputedStyle(velo).opacity;
-    velo.className = 'ab velo abre';
-    flashCore();
-    veloT = setTimeout(soltar, 620);
-  }
-
   // MARK: - Tu día: Aurora's answer
   //
   // Everything she knows, in four columns; what was asked for is lit, the rest waits dimmed. ↓ on the remote opens it
@@ -1502,7 +1489,7 @@
   // asked: kept alive through standby (supportQuickStart), the page gets frames at full pace with the screen off, so
   // they no longer tell (2026-12-11: it welcomed in the dark and came on already done). The watcher sees the TV come on
   // and opens it with {aurora: 'saludo'}; a key on the remote or opening it by hand also asks. Until it is seen: black.
-  var armed = true, wanted = true, ready = false;
+  var armed = true, wanted = true, ready = false, esperaAt = 0;
   function launchParams(e) {
     var p = e && e.detail;
     if (!p || typeof p !== 'object') {
@@ -1539,7 +1526,6 @@
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('arm');
-    soltar();
     if (sheetOpen) closeSheet();
     if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
@@ -1580,7 +1566,6 @@
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('appear');
-    soltar();
     armed = wanted = false;
     unstage();
     clearWelcome();
@@ -1597,7 +1582,7 @@
     if (CALMA) { onda(HOLO, 300); onda(HOLO, 720); onda(VOZ, 1140); later(prepaint, 1300); }
   }
   function opened(p) {
-    if (p.aurora === 'espera') { arm(); wanted = false; return true; }
+    if (p.aurora === 'espera') { arm(); wanted = false; esperaAt = Date.now(); return true; }
     if (p.aurora === 'vuelve') { if (armed) appear(); return false; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
@@ -1668,20 +1653,18 @@
       if (CALMA) listening(false);
       hush('oculta');
       entrando = false; entradaN++;
-      if (welcomed && localStorage.getItem('aurora.entrada') !== 'sinvelo') velar();   // PRUEBA A/B con Tony
       return;
     }
     lastMinute = -1; tick();
-    if (armed) { refresh(); soltar(); cue(); return; }
+    if (armed) { refresh(); cue(); return; }
     refreshSoon();
     if (!welcomed) return;
-    // Still (rings paused, the veil held) while the TV settles; then she rises and the core says hello.
+    // Whole and still (rings paused) while the TV settles its two repaints; then she comes alive.
     entrando = true;
     settle();
     fluido(function () {
       entrando = false;
       settle();
-      alzar();
       if (CALMA) { onda(HOLO, 120); onda(HOLO, 540); onda(VOZ, 960); }
     });
   });
@@ -1701,8 +1684,9 @@
     if (entradasOpen) closeEntradas();
     if (diaOpen) openDia(false);
     if (armed) refresh(); else refreshSoon();
-    // Asleep and opened by hand (from LG's apps, or Home): it greets.
-    if (armed) { wanted = true; cue(); }
+    // Asleep and opened by hand (from LG's apps, or Home): it greets. Not a bare relaunch right after the black: webOS
+    // sends one as the TV goes to standby, and she greeted aloud while it went off (2026-12-12, 20:36:39).
+    if (armed && Date.now() - esperaAt > 3000) { wanted = true; cue(); }
   });
 
   // Fonts first: the satellites are placed by their measured width.
