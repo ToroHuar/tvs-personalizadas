@@ -16,6 +16,8 @@
 
 html.aurora, html.aurora body { background: #000; margin: 0; overflow: hidden; }
 html.aurora #stage { display: none; }
+html.aurora .punto { position: fixed; left: 0; top: 0; z-index: 2147483647; color: #010101; font: 2px sans-serif;
+  font-style: normal; pointer-events: none; }
 
 #aurora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000;
   font-family: Saira, sans-serif; color: #e4f5ff; -webkit-font-smoothing: antialiased;
