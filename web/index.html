@@ -16,6 +16,15 @@
     }
   } catch (e) {}
 </script>
+<script src="config.js"></script>
+<script>
+  // Aurora: webOS keeps a starting app's window off the screen until the page paints some text, so the dot goes in
+  // before the other scripts load, on black and with the usual home hidden (aurora.css says the same, later).
+  if (window.CONFIG && CONFIG.homeStyle === 'aurora') {
+    document.write('<style>html,body{background:#000!important}#stage{display:none}</style>' +
+      '<i style="position:fixed;left:0;top:0;z-index:2147483647;color:#010101;font:normal 2px sans-serif">.</i>');
+  }
+</script>
 <div id="stage">
   <div id="sky" class="layer">
     <div class="grad day"></div>
@@ -50,7 +59,6 @@
   <div id="saver" class="layer"></div>
   <div id="toast"></div>
 </div>
-<script src="config.js"></script>
 <script src="coins.js"></script>
 <script src="i18n.js"></script>
 <script src="strings.js"></script>

@@ -104,10 +104,6 @@
   document.documentElement.className += ' aurora' + (CALMA ? ' calma' : '');
   var root = el('div', '', document.body);
   root.id = 'aurora';
-  // webOS keeps a starting app's window off the screen, at one frame a second, until the page paints some text, or
-  // for 8 s (2026-12-13, measured with an empty test app: 8.1 s; the same with one dot: 0.8 s). Aurora starts black,
-  // so without this she waited for her first words (3.2 s with the TV on, ~11 s right after it boots). Black on black.
-  el('i', 'punto', document.body).textContent = '.';
 
   function fit() {
     var s = TV.name !== 'browser' ? window.innerWidth / 1920 : Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
