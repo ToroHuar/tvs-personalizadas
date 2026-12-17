@@ -48,6 +48,14 @@ public class HomeActivity extends Activity {
             setContentView(t);
             return;
         }
+        // Lima (home_style=aurora): the Home button opens Aurora, alive in its own task, and this screen steps aside.
+        if (Config.AURORA) {
+            startActivity(new Intent(this, AuroraActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
         Ui.init(this);
         home = new HomeView(this);
         setContentView(home);

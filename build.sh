@@ -153,6 +153,7 @@ final class Config {
     static final boolean GENERIC = $GENERIC;   // built with --generic, as the APK on GitHub's releases (Updates)
     static final boolean OPEN_IN_STREMIO = $STREMIO;
     static final boolean OPEN_IN_NUVIO = $NUVIO;
+    static final boolean AURORA = $AURORA;   // home_style=aurora: Home opens AuroraActivity (Lima)
 }
 EOF
 
