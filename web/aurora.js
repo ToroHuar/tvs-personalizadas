@@ -1307,6 +1307,64 @@
     showFocus();
   }
 
+  // MARK: - The sound of the focus
+  //
+  // A fingertip on a glass (recipe aurora_foco_cristal of generador-sonido, Aurora's own glass in A major; Tony chose it
+  // 2026-12-17): four takes that take turns, so two steps in a row never sound the same; a step left or up a semitone
+  // lower. WebAudio with the takes decoded at start, so it sounds with the key, mixed with the greeting's voice (its
+  // own <audio>) without stopping it, ~8 dB under it. Never with the screen off or in the black.
+  // Awake only while it sounds: a running context, even silent, took the LG from 0.5 % to 5 % late frames standing
+  // still and to 13-19 % moving (2026-12-17, same build with and without it). It sleeps 3 s after the last step.
+  var tono = {ctx: null, foco: [], ult: -1, at: 0, mudo: false, sueno: 0};
+  (function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    // The default size: on the LG it is the larger (43 ms; 'balanced' is 10 ms there), and on the JVC 'playback' made
+    // it miss frames (1.4 % against 0 with the default).
+    try { tono.ctx = new AC(); } catch (e) { return; }
+    try { tono.ctx.suspend(); } catch (e) {}   // decoding needs no running context
+    [0, 1, 2, 3].forEach(function (i) {
+      var x = new XMLHttpRequest();
+      x.open('GET', 'sonido/foco_' + (i + 1) + '.wav');
+      x.responseType = 'arraybuffer';
+      x.onload = function () {   // a local file answers with status 0
+        if (!x.response || !x.response.byteLength) return;
+        try { tono.ctx.decodeAudioData(x.response, function (b) { tono.foco[i] = b; }, function () {}); } catch (e) {}
+      };
+      x.send();
+    });
+  })();
+  function nap() {
+    clearTimeout(tono.sueno);
+    try { if (tono.ctx && tono.ctx.state === 'running') tono.ctx.suspend(); } catch (e) {}
+  }
+  /** Silent with the TV off; again as the TV comes on or a key arrives. */
+  function sound(on) {
+    tono.mudo = !on;
+    if (!on) nap();
+  }
+  /** dir: -1 left or up, 1 right or down. */
+  function stepSound(dir) {
+    var c = tono.ctx, now = Date.now();
+    if (!c || tono.mudo || armed || document.hidden || now - tono.at < 35) return;   // a burst stays a burst, not a pile
+    if (c.state === 'suspended') try { c.resume(); } catch (e) {}
+    var n = 0, i, b;
+    do { i = Math.floor(Math.random() * 4); } while ((i === tono.ult || !tono.foco[i]) && ++n < 12);
+    b = tono.foco[i];
+    if (!b) return;
+    tono.ult = i;
+    tono.at = now;
+    try {
+      var s = c.createBufferSource();
+      s.buffer = b;
+      s.playbackRate.value = (dir < 0 ? 0.944 : 1) * (0.995 + Math.random() * 0.01);
+      s.connect(c.destination);
+      s.start(0);
+    } catch (e) {}
+    clearTimeout(tono.sueno);
+    tono.sueno = setTimeout(nap, 3000);
+  }
+
   // MARK: - Keys
 
   var clicked = 0, okKey = 0;   // a click and an OK both open: whichever comes second within 400 ms is the same press
@@ -1314,8 +1372,10 @@
     var k = e.keyCode, K = TV.keys;
     if (k === K.ok) { if (Date.now() - clicked < 400) { e.preventDefault(); return; } okKey = Date.now(); }
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
+    if (tono.mudo) sound(true);   // someone is at the remote
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
+      var was = gfocus;
       if (k === K.back || k === 27 || k === 8) closeSheet();
       else if (k === K.left && gfocus % COLS > 0) gfocus--;
       else if (k === K.right && gfocus % COLS < COLS - 1 && gfocus < grid.length - 1) gfocus++;
@@ -1323,14 +1383,15 @@
       else if (k === K.down && gfocus + COLS < grid.length) gfocus += COLS;
       else if (k === K.ok && grid[gfocus]) open(grid[gfocus].a);
       else return;
+      if (sheetOpen && gfocus !== was) stepSound(gfocus < was ? -1 : 1);
       if (sheetOpen) showGridFocus();
       e.preventDefault();
       return;
     }
     if (entradasOpen) {
       if (k === K.back || k === K.up || k === 27 || k === 8) closeEntradas();
-      else if (k === K.left && infocus > 0) { infocus--; showInFocus(); }
-      else if (k === K.right && infocus < ins.length - 1) { infocus++; showInFocus(); }
+      else if (k === K.left && infocus > 0) { infocus--; showInFocus(); stepSound(-1); }
+      else if (k === K.right && infocus < ins.length - 1) { infocus++; showInFocus(); stepSound(1); }
       else if (k === K.ok && ins[infocus]) { var pick = ins[infocus].a; closeEntradas(); open(pick); }
       else if (k !== K.down) return;
       e.preventDefault();
@@ -1343,8 +1404,8 @@
       return;
     }
     if (dia && k === K.down) { onda(HOLO); openDia('todo'); e.preventDefault(); return; }
-    if (k === K.left && focus > 0) { focus--; showFocus(); flashCore(); }
-    else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); flashCore(); }
+    if (k === K.left && focus > 0) { focus--; showFocus(); flashCore(); stepSound(-1); }
+    else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); flashCore(); stepSound(1); }
     else if (k === K.ok && row[focus]) open(row[focus].a);
     else if (k === K.back) TV.back();
     else return;
@@ -1369,9 +1430,9 @@
   root.addEventListener('mouseover', function (e) {
     var t = tileAt(e.target), i;
     if (!t) return;
-    if (sheetOpen) { i = indexIn(grid, t); if (i >= 0 && i !== gfocus) { gfocus = i; showGridFocus(true); } }
-    else if (entradasOpen) { i = indexIn(ins, t); if (i >= 0 && i !== infocus) { infocus = i; showInFocus(); } }
-    else if (!diaOpen) { i = indexIn(row, t); if (i >= 0 && i !== focus) { focus = i; showFocus(); flashCore(); } }
+    if (sheetOpen) { i = indexIn(grid, t); if (i >= 0 && i !== gfocus) { stepSound(i < gfocus ? -1 : 1); gfocus = i; showGridFocus(true); } }
+    else if (entradasOpen) { i = indexIn(ins, t); if (i >= 0 && i !== infocus) { stepSound(i < infocus ? -1 : 1); infocus = i; showInFocus(); } }
+    else if (!diaOpen) { i = indexIn(row, t); if (i >= 0 && i !== focus) { stepSound(i < focus ? -1 : 1); focus = i; showFocus(); flashCore(); } }
   });
   root.addEventListener('click', function (e) {
     if (Date.now() - okKey < 400) return;
@@ -1397,7 +1458,7 @@
   root.addEventListener('wheel', function (e) {
     if (!sheetOpen || !e.deltaY) return;
     var to = gfocus + (e.deltaY > 0 ? COLS : -COLS);
-    if (to >= 0 && to < grid.length) { gfocus = to; showGridFocus(); }
+    if (to >= 0 && to < grid.length) { stepSound(to < gfocus ? -1 : 1); gfocus = to; showGridFocus(); }
     e.preventDefault();
   });
 
@@ -1628,6 +1689,7 @@
   /** The TV went off: quiet and silent, nothing open, waiting for 'saludo'. Asleep before any welcome it stays so. */
   function dormir() {
     wanted = false;
+    sound(false);
     esperaAt = Date.now();
     if (armed) return;
     if (sheetOpen) closeSheet();
@@ -1639,6 +1701,7 @@
   /** On screen with something else showing: it fades out first, so the welcome comes out of the black again. */
   function rewelcome() {
     wanted = true;
+    sound(true);
     entrando = false; entradaN++;   // a coming-back entrance still waiting would put the home back over the black
     if (armed) { cue(); return; }
     // From here it is on its way to the black: another greeting meanwhile changes nothing, and covered now it goes
@@ -1656,6 +1719,7 @@
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers = [];
     hush('appear');
+    sound(true);
     armed = wanted = false;
     unstage();
     clearWelcome();

@@ -158,6 +158,12 @@ def files(config, made_by):
             for name in config['auroraVoz']:
                 with open(os.path.join(voices, name), 'rb') as f:
                     out['aurora/voz/' + name] = f.read()
+    # Aurora's interface sounds (web/sonido/, made with generador-sonido): not personal, so they live in git.
+    sounds = os.path.join(web, 'sonido')
+    if config.get('homeStyle') == 'aurora' and os.path.isdir(sounds):
+        for name in sorted(os.listdir(sounds)):
+            with open(os.path.join(sounds, name), 'rb') as f:
+                out['sonido/' + name] = f.read()
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:
