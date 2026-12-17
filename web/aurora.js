@@ -1187,14 +1187,15 @@
     var h = document.documentElement;
     h.className = h.className.replace(new RegExp(' ' + name + '\\b'), '') + (on ? ' ' + name : '');
   }
-  function showGridFocus() {
+  /** stay: the pointer moved the focus; the sheet keeps still under it (scrolling would slide another tile under it). */
+  function showGridFocus(stay) {
     for (var i = 0; i < grid.length; i++) {
       var on = i === gfocus;
       grid[i].el.className = 'app' + (on ? ' foco' : '');
       move(grid[i].el, 0, on ? -6 : 0, on ? 1.04 : 1);
     }
     var g = grid[gfocus];
-    if (!g) return;
+    if (!g || stay) return;
     var shift = Math.max(0, g.y - 148 * 3);
     move(mover, 0, -shift);
   }
@@ -1280,8 +1281,10 @@
 
   // MARK: - Keys
 
+  var clicked = 0, okKey = 0;   // a click and an OK both open: whichever comes second within 400 ms is the same press
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, K = TV.keys;
+    if (k === K.ok) { if (Date.now() - clicked < 400) { e.preventDefault(); return; } okKey = Date.now(); }
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
@@ -1317,6 +1320,56 @@
     else if (k === K.ok && row[focus]) open(row[focus].a);
     else if (k === K.back) TV.back();
     else return;
+    e.preventDefault();
+  });
+
+  // MARK: - The pointer of the Magic Remote
+  //
+  // Moving the remote brings up webOS's cursor, and while it shows, OK is a click and no key reaches the page: with
+  // only the keys above, nothing could be chosen (Tony, 2026-12-17). What the cursor is over takes the focus, as the
+  // arrows would, and a click opens it; a click outside an open panel closes it. The wheel scrolls All the apps.
+  function tileAt(node) {
+    for (; node && node !== root; node = node.parentNode) {
+      if (typeof node.className === 'string' && /(^| )app( |$)/.test(node.className)) return node;
+    }
+    return null;
+  }
+  function indexIn(list, t) {
+    for (var i = 0; t && i < list.length; i++) if (list[i].el === t) return i;
+    return -1;
+  }
+  root.addEventListener('mouseover', function (e) {
+    var t = tileAt(e.target), i;
+    if (!t) return;
+    if (sheetOpen) { i = indexIn(grid, t); if (i >= 0 && i !== gfocus) { gfocus = i; showGridFocus(true); } }
+    else if (entradasOpen) { i = indexIn(ins, t); if (i >= 0 && i !== infocus) { infocus = i; showInFocus(); } }
+    else if (!diaOpen) { i = indexIn(row, t); if (i >= 0 && i !== focus) { focus = i; showFocus(); flashCore(); } }
+  });
+  root.addEventListener('click', function (e) {
+    if (Date.now() - okKey < 400) return;
+    clicked = Date.now();
+    if (blurred) { blurred = false; if (welcomed) settle(); }
+    if (armed && !wanted) { wanted = true; cue(); return; }   // waiting in the black: the first click only wakes it
+    var t = tileAt(e.target), i;
+    if (sheetOpen) {
+      i = indexIn(grid, t);
+      if (i >= 0) open(grid[i].a);
+      else if (!sheet.contains(e.target)) closeSheet();
+    } else if (entradasOpen) {
+      i = indexIn(ins, t);
+      if (i >= 0) { var pick = ins[i].a; closeEntradas(); open(pick); }
+      else if (!entradas.contains(e.target)) closeEntradas();
+    } else if (dia && diaOpen) {
+      openDia(false);
+    } else {
+      i = indexIn(row, t);
+      if (i >= 0) { focus = i; showFocus(); open(row[i].a); }
+    }
+  });
+  root.addEventListener('wheel', function (e) {
+    if (!sheetOpen || !e.deltaY) return;
+    var to = gfocus + (e.deltaY > 0 ? COLS : -COLS);
+    if (to >= 0 && to < grid.length) { gfocus = to; showGridFocus(); }
     e.preventDefault();
   });
 

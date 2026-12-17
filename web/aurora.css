@@ -404,13 +404,13 @@ html.aurora #stage { display: none; }
 
 #aurora .dia { left: 0; top: 0; width: 1920px; height: 1080px; padding: 120px 84px 0; background: #00050a;
   border-top: 1px solid rgba(79,216,255,.3); opacity: 0; -webkit-transform: translateY(60px); transform: translateY(60px);
-  will-change: opacity, transform;
+  will-change: opacity, transform; pointer-events: none;   /* closed it is only transparent: the cursor goes to the row under it */
   -webkit-transition: opacity 300ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45);
   transition: opacity 300ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45); }
 /* Painted ahead, unseen: a sheet the TV has never drawn cost a 118-134 ms stall the first time it opened. At half a percent
    over black (at most 1 of 255) it is drawn, and nobody sees it; at 0 the TV skips it. */
 #aurora .dia.prepinta { opacity: .005; -webkit-transition: none; transition: none; }
-#aurora .dia.abierta { opacity: 1; -webkit-transform: none; transform: none;
+#aurora .dia.abierta { opacity: 1; -webkit-transform: none; transform: none; pointer-events: auto;
   -webkit-transition: opacity 420ms cubic-bezier(.22,1,.36,1), -webkit-transform 520ms cubic-bezier(.22,1,.36,1);
   transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 520ms cubic-bezier(.22,1,.36,1); }
 #aurora .dia .tira { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; margin-bottom: 40px; }
