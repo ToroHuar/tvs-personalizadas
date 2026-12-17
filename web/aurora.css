@@ -200,6 +200,8 @@ html.aurora #stage { display: none; }
   -webkit-transform: scale(1.03); transform: scale(1.03); will-change: opacity, transform;
   -webkit-transition: opacity 300ms cubic-bezier(.55,0,1,.45), -webkit-transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms;
   transition: opacity 300ms cubic-bezier(.55,0,1,.45), transform 300ms cubic-bezier(.55,0,1,.45), visibility 0s linear 300ms; }
+/* At half a percent over black the TV paints it and nobody sees it (see .dia.prepinta). */
+#aurora .todas.prepinta { opacity: .005; visibility: visible; pointer-events: none; -webkit-transition: none; transition: none; }
 #aurora .todas.abierta { opacity: 1; visibility: visible; -webkit-transform: none; transform: none;
   -webkit-transition: opacity 420ms cubic-bezier(.45,.05,.25,1) 120ms, -webkit-transform 700ms cubic-bezier(.22,1,.36,1) 120ms;
   transition: opacity 420ms cubic-bezier(.45,.05,.25,1) 120ms, transform 700ms cubic-bezier(.22,1,.36,1) 120ms; }
@@ -507,7 +509,7 @@ html.aurora #stage { display: none; }
 /* Under All apps the core folds away into the dark, and grows back when the sheet goes. */
 .calma #aurora.hecho .nucleo { -webkit-transition: opacity 900ms cubic-bezier(.45,.05,.25,1), -webkit-transform 1100ms cubic-bezier(.22,1,.36,1);
   transition: opacity 900ms cubic-bezier(.45,.05,.25,1), transform 1100ms cubic-bezier(.22,1,.36,1); }
-.calma.hoja #aurora.hecho .nucleo { opacity: 0; -webkit-transform: scale(.6); transform: scale(.6);
+.calma #aurora.hecho .nucleo.plegado { opacity: 0; -webkit-transform: scale(.6); transform: scale(.6);
   -webkit-transition: opacity 320ms cubic-bezier(.55,0,1,.45), -webkit-transform 380ms cubic-bezier(.55,0,1,.45);
   transition: opacity 320ms cubic-bezier(.55,0,1,.45), transform 380ms cubic-bezier(.55,0,1,.45); }
 .calma #aurora .dia .tira { margin: 30px 0 128px 300px; }

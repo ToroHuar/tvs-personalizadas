@@ -1129,6 +1129,7 @@
       move(r.el, on ? 0 : i < focus ? -22 : 22, on ? -14 : 0, on ? 1.15 : 1);
     }
     if (entradasOpen) { showInFocus(); return; }   // the caption speaks for Source's panel while it is open
+    if (row[focus] && row[focus].a.kind === 'todas') prepaintSheet();
     var f = row[focus];
     if (!f) return;
     cap.innerHTML = '<i></i>' + esc(capText(f.a)) + '<span class="s">· OK PARA ABRIR</span>';
@@ -1181,11 +1182,22 @@
       grid.push({a: a, el: t, y: y});
     }
   }
+  // Drawn ahead, unseen, as the focus reaches its tile: showing 28 tiles the TV had never drawn at 4K stalled the
+  // opening ~90 ms waiting for them to be painted (trace on the LG, 2026-12-17). Same trick as Tu día's prepaint.
+  var sheetPaint = 0;
+  function prepaintSheet() {
+    if (sheetOpen) return;
+    buildGrid();
+    clearTimeout(sheetPaint);
+    sheet.className = 'ab todas prepinta';
+    sheetPaint = setTimeout(function () { if (!sheetOpen) sheet.className = 'ab todas'; }, 2500);
+  }
   function openSheet() {
     if (diaOpen) openDia(false);
     if (entradasOpen) closeEntradas();
     buildGrid();
     gfocus = 0;
+    clearTimeout(sheetPaint);
     sheetOpen = true;
     sheet.className = 'ab todas abierta';
     hoja(true);
@@ -1197,7 +1209,8 @@
     hoja(false);
   }
   /** The core folds away under the sheet and grows back after it. */
-  function hoja(on) { pageClass('hoja', on); }
+  // On the core itself: a class on <html> restyled all ~950 nodes as the sheet opened (45 ms, trace on the LG 2026-12-17).
+  function hoja(on) { nuc.className = 'ab nucleo' + (on ? ' plegado' : ''); }
   function pageClass(name, on) {
     var h = document.documentElement;
     h.className = h.className.replace(new RegExp(' ' + name + '\\b'), '') + (on ? ' ' + name : '');
@@ -1378,7 +1391,7 @@
       openDia(false);
     } else {
       i = indexIn(row, t);
-      if (i >= 0) { focus = i; showFocus(); open(row[i].a); }
+      if (i >= 0) { if (i !== focus) { focus = i; showFocus(); } open(row[i].a); }   // the cursor already focused it
     }
   });
   root.addEventListener('wheel', function (e) {
