@@ -1110,6 +1110,7 @@
     }
     allApps = apps;
     lastInputs = inputs;
+    setTimeout(buildGrid, 1500);   // ready before anyone opens All the apps, out of the way of the welcome
     if (focus >= row.length) focus = 0;
     showFocus();
   }
@@ -1163,9 +1164,12 @@
   var mover = el('div', 'mover', sheetBox);
   var grid = [], gfocus = 0, COLS = 5;
 
-  function openSheet() {
-    if (diaOpen) openDia(false);
-    if (entradasOpen) closeEntradas();
+  // The tiles are built once, ahead, and again only when the TV's apps change: building its 28 tiles as it opened cost a
+  // 113-225 ms stall on every opening (measured on the LG, 2026-12-17).
+  var gridFor = null;
+  function buildGrid() {
+    if (gridFor === allApps || sheetOpen) return;   // never rebuilt under someone choosing
+    gridFor = allApps;
     mover.innerHTML = '';
     grid = [];
     for (var i = 0; i < allApps.length; i++) {
@@ -1176,6 +1180,11 @@
       t.style.top = y + 'px';
       grid.push({a: a, el: t, y: y});
     }
+  }
+  function openSheet() {
+    if (diaOpen) openDia(false);
+    if (entradasOpen) closeEntradas();
+    buildGrid();
     gfocus = 0;
     sheetOpen = true;
     sheet.className = 'ab todas abierta';
