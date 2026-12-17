@@ -991,15 +991,21 @@
 
   // YouTube without ads: youtube-webos installed under its own id (io.torohuar.youtube), since on webOS 25 LG's native
   // YouTube wins over a developer app with the same id. Where it is installed, LG's YouTube leaves the row.
-  var YT_LIBRE = 'io.torohuar.youtube', YT_LG = 'youtube.leanback.v4';
-  var FAVS = [YT_LIBRE, YT_LG, 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
+  // On Android TV (the room's JVC) the same apps by their packages: SmartTube is the YouTube without ads there.
+  var ANDROID = TV.name === 'android';
+  var YT_LIBRE = ANDROID ? 'org.smarttube.stable' : 'io.torohuar.youtube';
+  var YT_LG = ANDROID ? 'com.google.android.youtube.tv' : 'youtube.leanback.v4';
+  var FAVS = ANDROID
+    ? [YT_LIBRE, YT_LG, 'com.netflix.ninja', 'com.disney.disneyplus', 'com.amazon.amazonvideo.livingroom', 'com.spotify.tv.android']
+    : [YT_LIBRE, YT_LG, 'netflix', 'com.disney.disneyplus-prod', 'amazon', 'spotify-beehive'];
+  var YOUTUBE = {b: '#ff0033', img: 'icons/youtube.png', h: 34}, NETFLIX = {b: '#e50914', img: 'icons/netflix.svg', h: 56};
+  var PRIME = {b: '#00a8e1', img: 'icons/prime.png', h: 46}, DISNEY = {b: '#1a3cff', w2: 'Disney+'};
+  var SPOTIFY = {b: '#1ed760', glifo: 'icons/spotify.svg', g: '#1ed760', w: 50, h: 50};
   var LOGO = {
-    'io.torohuar.youtube': {b: '#ff0033', img: 'icons/youtube.png', h: 34},
-    'youtube.leanback.v4': {b: '#ff0033', img: 'icons/youtube.png', h: 34},
-    'netflix': {b: '#e50914', img: 'icons/netflix.svg', h: 56},
-    'amazon': {b: '#00a8e1', img: 'icons/prime.png', h: 46},
-    'spotify-beehive': {b: '#1ed760', glifo: 'icons/spotify.svg', g: '#1ed760', w: 50, h: 50},
-    'com.disney.disneyplus-prod': {b: '#1a3cff', w2: 'Disney+'}
+    'io.torohuar.youtube': YOUTUBE, 'youtube.leanback.v4': YOUTUBE, 'netflix': NETFLIX, 'amazon': PRIME,
+    'spotify-beehive': SPOTIFY, 'com.disney.disneyplus-prod': DISNEY,
+    'org.smarttube.stable': YOUTUBE, 'com.google.android.youtube.tv': YOUTUBE, 'com.netflix.ninja': NETFLIX,
+    'com.amazon.amazonvideo.livingroom': PRIME, 'com.spotify.tv.android': SPOTIFY, 'com.disney.disneyplus': DISNEY
   };
 
   // The small tiles at the end of the row: a symbol, their name in the caption.
@@ -1008,7 +1014,7 @@
     tienda: {img: 'store', w: 30, h: 37},
     todas: {img: 'apps', w: 34, h: 34}
   };
-  var TIENDA = 'com.webos.app.discovery';   // LG Content Store ("Apps" on webOS 25)
+  var TIENDA = ANDROID ? 'com.android.vending' : 'com.webos.app.discovery';   // Google Play / LG Content Store
 
   var row = [], focus = 0, sheetOpen = false, lastInputs = [];
 

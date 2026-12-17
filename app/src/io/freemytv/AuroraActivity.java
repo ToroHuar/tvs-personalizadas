@@ -1,0 +1,262 @@
+package io.freemytv;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Lima: ToroHuar's Aurora home on an Android TV, the same web page the LG runs (web/aurora.js), in a WebView.
+ * The page talks to the TV through FmtvAndroid (web/tv.js): the apps it can open, opening one or an HDMI input, the
+ * inputs, and leaving with Back. Built only with home_style=aurora (build.sh puts the page in assets/aurora/ and turns
+ * this activity on); the usual Free My TV stays as it is.
+ */
+public class AuroraActivity extends Activity {
+
+    private WebView web;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    /** package + its update time -> the icon as a data: URL, so coming back doesn't redraw every icon. */
+    private static final Map<String, String> ICONS = new HashMap<>();
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.BLACK);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.setDefaultFocusHighlightEnabled(false);   // Android's 1 px orange frame around the focused view
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);   // the last feed and the row, for the next start
+        s.setMediaPlaybackRequiresUserGesture(false);   // Aurora's voice greets without a key first
+        s.setAllowFileAccess(true);
+        // The page is a file: it reads the Razer's feed (CORS *, http on the home network: network_security_config).
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setTextZoom(100);   // the TV's font size setting would break a layout drawn to the pixel
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        web.setWebViewClient(new Stay());
+        web.setWebChromeClient(new Console());
+        web.addJavascriptInterface(new Bridge(this), "FmtvAndroid");
+        web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        setContentView(web);
+        web.requestFocus();
+        web.loadUrl("file:///android_asset/aurora/index.html");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        web.resumeTimers();
+        web.requestFocus();
+    }
+
+    @Override
+    protected void onPause() {
+        // The page hears visibilitychange and goes quiet; timers stop so it costs nothing behind another app.
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        web.pauseTimers();
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        work.shutdownNow();
+        web.destroy();
+        super.onDestroy();
+    }
+
+    /** Back never reaches a WebView's page: it goes to the page as the LG's Back key (461), and the page decides. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                web.evaluateJavascript("(function(){var e=document.createEvent('Event');e.initEvent('keydown',true,true);"
+                        + "Object.defineProperty(e,'keyCode',{value:461});document.dispatchEvent(e);})()", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** A reply to the page's request number id (TV._reply in web/tv.js). */
+    private void reply(final int id, final String json) {
+        main.post(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("TV._reply(" + id + "," + json + ")", null);
+        });
+    }
+
+    private String icon(PackageManager pm, String pkg) {
+        try {
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            long updated = pm.getPackageInfo(pkg, 0).lastUpdateTime;
+            String key = pkg + "@" + updated;
+            synchronized (ICONS) {
+                if (ICONS.containsKey(key)) return ICONS.get(key);
+            }
+            Drawable d = ai.loadIcon(pm);
+            int size = 96;
+            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, size, size);
+            d.draw(new Canvas(b));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+            b.recycle();
+            String url = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            synchronized (ICONS) {
+                ICONS.put(key, url);
+            }
+            return url;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Nothing leaves the page. */
+    static final class Stay extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            return !url.startsWith("file:///android_asset/");
+        }
+    }
+
+    /** The page's console in the app's log (adb logcat -s FreeMyTV). */
+    static final class Console extends WebChromeClient {
+        @Override
+        public boolean onConsoleMessage(ConsoleMessage m) {
+            AppLog.w("aurora " + m.messageLevel() + " " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+            return true;
+        }
+    }
+
+    /** The TV apps it can open, as the LG lists them: [{id, title, icon, color}]. */
+    private void sendApps(final int id) {
+        work.execute(() -> {
+            JSONArray out = new JSONArray();
+            try {
+                PackageManager pm = getPackageManager();
+                for (String[] a : HomeApps.launchable(this)) {
+                    if (a[0].equals(getPackageName())) continue;
+                    out.put(new JSONObject().put("id", a[0]).put("title", a[1]).put("icon", icon(pm, a[0])).put("color", ""));
+                }
+            } catch (Exception e) {
+                AppLog.w("aurora apps: " + e);
+            }
+            reply(id, out.toString());
+        });
+    }
+
+    /** The HDMI inputs, as the LG gives them: [{id, key, label, symbol, connected}]. */
+    private void sendInputs(final int id) {
+        work.execute(() -> {
+            JSONArray out = new JSONArray();
+            try {
+                for (HomeApps.Item it : HomeApps.inputs(this, true)) {
+                    out.put(new JSONObject().put("id", "input:" + it.inputId).put("key", it.key)
+                            .put("label", it.label).put("symbol", "hdmi").put("connected", it.connected));
+                }
+            } catch (Exception e) {
+                AppLog.w("aurora inputs: " + e);
+            }
+            reply(id, out.toString());
+        });
+    }
+
+    /** Opens an app (its package) or an input ("input:<TV input id>"); whether it could. */
+    private boolean open(String id) {
+        try {
+            Intent intent;
+            if (id.startsWith("input:")) {
+                String inputId = id.substring(6);
+                HomeApps.Item found = null;
+                for (HomeApps.Item it : HomeApps.inputs(this, true)) {
+                    if (inputId.equals(it.inputId)) found = it;
+                }
+                if (found == null) return false;
+                intent = HomeApps.inputIntent(this, found);
+            } else {
+                intent = HomeApps.launchIntent(getPackageManager(), id);
+                if (intent == null) return false;
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            AppLog.w("aurora launch " + id + ": " + e);
+            return false;
+        }
+    }
+
+    /** Back on the first screen: Aurora steps aside to whatever was before, alive for coming back. */
+    private void leave() {
+        main.post(() -> moveTaskToBack(true));
+    }
+
+    /** What the page reaches as FmtvAndroid (web/tv.js). Slow answers come back later through TV._reply.
+     *  (Static, without lambdas: this d8 crashes on lambdas and anonymous classes inside an inner class.) */
+    static final class Bridge {
+        private final AuroraActivity a;
+
+        Bridge(AuroraActivity a) {
+            this.a = a;
+        }
+
+        @JavascriptInterface
+        public void apps(int id) {
+            a.sendApps(id);
+        }
+
+        @JavascriptInterface
+        public void inputs(int id) {
+            a.sendInputs(id);
+        }
+
+        @JavascriptInterface
+        public boolean launch(String id) {
+            return a.open(id);
+        }
+
+        @JavascriptInterface
+        public void back() {
+            a.leave();
+        }
+    }
+}

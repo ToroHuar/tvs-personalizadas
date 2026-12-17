@@ -3,10 +3,17 @@
 # Needs a JDK (17+) and the Android SDK command-line tools (build-tools 34+, platform android-34). See README.md.
 #   ./build.sh             with config.properties (your city, your TMDB key)
 #   ./build.sh --generic   without it, as the APK on GitHub's releases: no key, and the TV's time zone gives the city
+#   ./build.sh --config F  with another settings file (one per TV, e.g. Lima's room TV)
 set -euo pipefail
 cd "$(dirname "$0")"
-GENERIC=false
-for arg in "$@"; do [ "$arg" = "--generic" ] && GENERIC=true; done
+GENERIC=false; CONFIG_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --generic) GENERIC=true ;;
+    --config) CONFIG_ARG="${2:?--config needs a file}"; shift ;;
+  esac
+  shift
+done
 
 # --- Tools
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -26,9 +33,11 @@ KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
 command -v "$JAVAC" >/dev/null 2>&1 || { echo "JDK not found. Install JDK 17 and set JAVA_HOME."; exit 1; }
 
 # --- Settings: config.properties -> Config.java
-CONFIG=config.properties
+CONFIG="${CONFIG_ARG:-config.properties}"
 if $GENERIC; then
   CONFIG=/dev/null   # every value at its default; the place comes from the TV's time zone (Place)
+elif [ -n "$CONFIG_ARG" ]; then
+  [ -f "$CONFIG_ARG" ] || { echo "No settings file at $CONFIG_ARG"; exit 1; }
 elif [ ! -f config.properties ]; then
   cp config.example.properties config.properties
   echo "Created config.properties: add your TMDB key and your city there (optional), then build again."
@@ -97,6 +106,9 @@ lan_server() {   # lan_server <key>: checks it; the host of an http:// one joins
 }
 lan_server immich_server
 lan_server home_assistant_url
+lan_server aurora_feed
+# Lima: home_style=aurora builds ToroHuar's Aurora page into the app (AuroraActivity), from the same web files as the LG.
+AURORA=false; [ "$(prop home_style '' | tr 'A-Z' 'a-z')" = "aurora" ] && ! $GENERIC && AURORA=true
 # Keys that would let another app on the TV into the user's own servers stay out of the APK: tools/send_key.py sends
 # them to the TV (Secrets).
 for key in immich_api_key home_assistant_token; do
@@ -158,6 +170,17 @@ mkdir -p out/res/xml
   fi
   echo '</network-security-config>'
 } > out/res/xml/network_security_config.xml
+mkdir -p out/res/values out/assets
+printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><bool name="aurora">%s</bool></resources>\n' "$AURORA" > out/res/values/aurora.xml
+if $AURORA; then
+  # The first Python 3 that runs (on Windows "python3" can be the Microsoft Store's stand-in, which only prints a hint)
+  PY=""
+  for p in python3 python py; do
+    if "$p" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then PY="$p"; break; fi
+  done
+  [ -n "$PY" ] || { echo "home_style=aurora needs Python 3 (tools/android_web.py)"; exit 1; }
+  "$PY" tools/android_web.py out/assets --config "$CONFIG"
+fi
 
 # --- Build
 
@@ -165,7 +188,7 @@ mkdir -p out/res/xml
 "$BT/aapt2" compile --dir out/res -o out/res-gen.zip
 # Fonts uncompressed: Android reads them straight from the APK.
 "$BT/aapt2" link -o out/base.apk -I "$AJ" --manifest app/AndroidManifest.xml --java out/gen out/res.zip out/res-gen.zip \
-  --min-sdk-version 26 --target-sdk-version 33 -A app/assets -0 ttf
+  --min-sdk-version 26 --target-sdk-version 33 -A app/assets -A out/assets -0 ttf
 # Windows aapt2 packs assets with backslash separators ("assets/symbols\x.png") and Android
 # cannot find them: the home screen loses its icons and fonts. Rename the zip entries to "/".
 case "$(uname -s 2>/dev/null)" in
@@ -220,7 +243,10 @@ apksigner() {
   if [ -n "$BAT" ]; then "$JAVA" -jar "$BT/lib/apksigner.jar" "$@"
   else "$BT/apksigner" "$@"; fi
 }
-"$JAVAC" -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$AJ$CPSEP$BT/core-lambda-stubs.jar" -classpath "$AJ" \
+# -parameters: JDK 21's javac writes a nameless "mandated" parameter into every anonymous and inner class's constructor
+# (MethodParameters), and d8 from build-tools 34 dies on it (NullPointerException at String.length). With names for
+# every parameter there is no nameless one.
+"$JAVAC" -nowarn -Xlint:-options -parameters -source 8 -target 8 -bootclasspath "$AJ$CPSEP$BT/core-lambda-stubs.jar" -classpath "$AJ" \
   -encoding UTF-8 -d out/classes $(find app/src out/gen -name '*.java')
 d8 --release --min-api 26 --lib "$AJ" --output out $(find out/classes -name '*.class')
 if command -v zip >/dev/null; then (cd out && zip -qj base.apk classes.dex)

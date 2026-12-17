@@ -2,6 +2,7 @@
  * The TV's side of the web home screen: its apps, opening one, its inputs, its settings, the Back key, its time zone.
  *  - LG webOS: the TV's service bus (Luna), the same calls LG's launcher makes.
  *  - Samsung Tizen: Tizen's web APIs (tizen.application for the apps, tizen.tvwindow for the inputs).
+ *  - Android TV (Lima's Aurora, AuroraActivity): the app's bridge, FmtvAndroid, for the apps, the inputs and Back.
  *  - A desktop browser: a stand-in with sample apps, so the screen can be previewed and tested on a computer.
  * Plain ES5: older TVs run a Chromium from 2015-2017 (webOS 3 and 4, Tizen 3).
  */
@@ -10,6 +11,14 @@ var TV = (function () {
 
   var webos = typeof window.PalmServiceBridge !== 'undefined';
   var samsung = !webos && typeof window.tizen !== 'undefined' && !!window.tizen.application;
+  var android = !webos && !samsung && typeof window.FmtvAndroid !== 'undefined';
+  // Android answers the slow questions (apps with their icons, inputs) later, through TV._reply(id, result).
+  var waiting = {}, asked = 0;
+  function ask(method, done) {
+    var id = ++asked;
+    waiting[id] = done;
+    try { window.FmtvAndroid[method](id); } catch (e) { delete waiting[id]; done(null); }
+  }
   var calls = [];   // a bridge is collected if nothing holds it before its reply arrives
   var tizen2 = samsung && /Tizen 2\./.test(navigator.userAgent);
   // 2017 and 2018 Samsungs (Tizen 3 and 4) freeze opening their settings from an app (MU6100, MU6122, NU7400, #257).
@@ -702,7 +711,14 @@ var TV = (function () {
   // MARK: - The TV, whichever it is
 
   return {
-    name: webos ? 'webos' : samsung ? 'tizen' : 'browser',
+    name: webos ? 'webos' : samsung ? 'tizen' : android ? 'android' : 'browser',
+
+    /** Android: the bridge's answer to request id. */
+    _reply: function (id, result) {
+      var done = waiting[id];
+      delete waiting[id];
+      if (done) done(result);
+    },
 
     /**
      * Whether an app can open the TV's settings. Not on Tizen 2 (a 2016 KU6300): the "settings" request and
@@ -721,6 +737,7 @@ var TV = (function () {
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {
       if (samsung) { samsungApps(done); return; }
+      if (android) { ask('apps', function (list) { done(list || []); }); return; }
       if (!webos) {
         done(SAMPLE.map(function (s) { return {id: s[0], title: s[1], icon: '', color: s[2]}; }));
         return;
@@ -775,6 +792,12 @@ var TV = (function () {
         }
         return;
       }
+      if (android) {
+        var ok = false;
+        try { ok = window.FmtvAndroid.launch(id); } catch (e) {}
+        if (done) setTimeout(function () { done(ok); }, 0);
+        return;
+      }
       if (!webos) {
         if (done) setTimeout(function () { done(true); }, 0);
         return;
@@ -787,6 +810,7 @@ var TV = (function () {
     /** The antenna and HDMI inputs; `connected` when the TV says a device is on (when it tells). */
     inputs: function (done) {
       if (samsung) { samsungInputs(done); return; }
+      if (android) { ask('inputs', function (got) { done(got || []); }); return; }
       var list = INPUTS.map(function (x) { return {id: x.id, key: x.key, label: x.label, symbol: x.symbol, connected: true}; });
       if (!webos) {
         list[2].connected = false;
@@ -833,6 +857,7 @@ var TV = (function () {
         try { window.tizen.application.getCurrentApplication().hide(); } catch (e) {}
         return;
       }
+      if (android) { try { window.FmtvAndroid.back(); } catch (e) {} return; }
       if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
     },
 

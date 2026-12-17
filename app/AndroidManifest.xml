@@ -128,6 +128,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Lima: ToroHuar's Aurora home (web/aurora.js in a WebView). Only a build with home_style=aurora turns it on
+             (@bool/aurora, written by build.sh); its own process, so the page's memory never weighs on the rest. -->
+        <activity
+            android:name=".AuroraActivity"
+            android:enabled="@bool/aurora"
+            android:process=":aurora"
+            android:exported="true"
+            android:label="Aurora"
+            android:banner="@drawable/banner_aurora"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.freemytv.aurora"
+            android:screenOrientation="landscape"
+            android:hardwareAccelerated="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Aurora">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".QuickSettingsActivity"
             android:process=":home"

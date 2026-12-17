@@ -478,7 +478,7 @@ final class HomeApps {
      * in the TV's settings is used as the label; without one, the name the device reports over HDMI-CEC ("PlayStation 5").
      * The icon follows what that name says the device is (see deviceSymbol).
      */
-    private static List<Item> inputs(Context c, boolean all) {
+    static List<Item> inputs(Context c, boolean all) {
         List<Item> out = new ArrayList<>();
         TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
         if (tim == null) return out;
@@ -590,7 +590,7 @@ final class HomeApps {
      * How to open an HDMI input: the standard passthrough request, or, where no app answers it, the maker's own
      * player. Allwinner's takes the port in "input_source" ("HDMI1"); Xiaomi's takes it as its own "input" number.
      */
-    private static Intent inputIntent(Context c, Item it) {
+    static Intent inputIntent(Context c, Item it) {
         if (allwinnerInputs(c)) {
             // Its own player switches the port when the intent names it ("HDMI1"), as its source picker does. The
             // HY320 needs it; the HY300 ignores it and opens its only port anyway.
