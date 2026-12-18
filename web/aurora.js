@@ -2155,7 +2155,8 @@
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
     if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
-    cue();    if (Q.despertar && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
+    cue();
+    if (Q.despertar && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
   }
   var started = false;
   function go() { if (!started) { started = true; start(); } }
