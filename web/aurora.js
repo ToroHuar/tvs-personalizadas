@@ -1313,14 +1313,15 @@
   // 2026-12-17): four takes that take turns, so two steps in a row never sound the same; a step left or up a semitone
   // lower. WebAudio with the takes decoded at start, so it sounds with the key, mixed with the greeting's voice (its
   // own <audio>) without stopping it, ~8 dB under it. Never with the screen off or in the black.
-  // Awake only while it sounds: a running context, even silent, took the LG from 0.5 % to 5 % late frames standing
-  // still and to 13-19 % moving (2026-12-17, same build with and without it). It sleeps 3 s after the last step.
-  var tono = {ctx: null, foco: [], ult: -1, at: 0, mudo: false, sueno: 0};
+  // Awake only while someone is at the remote: a running context, even silent, took the LG from 0.5 % to 5 % late
+  // frames standing still (2026-12-17, same build with and without it). It sleeps 10 s after the last key and as soon
+  // as Aurora is covered: waking costs the LG 40-90 ms, and with 3 s most first steps came late (Tony, 2026-12-17).
+  var tono = {ctx: null, foco: [], ult: -1, at: 0, mudo: false, sueno: 0, despierta: 0};
   (function () {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    // The default size: on the LG it is the larger (43 ms; 'balanced' is 10 ms there), and on the JVC 'playback' made
-    // it miss frames (1.4 % against 0 with the default).
+    // The default buffer. The LG's is 43 ms and only 'balanced' is smaller (10 ms), but waking 100 times a second
+    // took it to 10-16 % late frames moving; on the JVC 'playback' made it miss frames (1.4 % against 0).
     try { tono.ctx = new AC(); } catch (e) { return; }
     try { tono.ctx.suspend(); } catch (e) {}   // decoding needs no running context
     [0, 1, 2, 3].forEach(function (i) {
@@ -1343,11 +1344,22 @@
     tono.mudo = !on;
     if (!on) nap();
   }
+  /** A key arrived, or the screen is about to be used (the welcome, back from an app, the pointer moving): awake
+   *  now, so the step that comes already finds it running; for ms (10 s if not said) after the last call. */
+  function wake(ms) {
+    var c = tono.ctx, now = Date.now();
+    if (!c || tono.mudo || armed || document.hidden) return;
+    if (c.state === 'suspended') try { c.resume(); } catch (e) {}
+    if (now - tono.despierta < 250) return;   // the pointer moves many times a second
+    tono.despierta = now;
+    clearTimeout(tono.sueno);
+    tono.sueno = setTimeout(nap, typeof ms === 'number' ? ms : 10000);
+  }
   /** dir: -1 left or up, 1 right or down. */
   function stepSound(dir) {
     var c = tono.ctx, now = Date.now();
     if (!c || tono.mudo || armed || document.hidden || now - tono.at < 35) return;   // a burst stays a burst, not a pile
-    if (c.state === 'suspended') try { c.resume(); } catch (e) {}
+    wake();
     var n = 0, i, b;
     do { i = Math.floor(Math.random() * 4); } while ((i === tono.ult || !tono.foco[i]) && ++n < 12);
     b = tono.foco[i];
@@ -1361,8 +1373,6 @@
       s.connect(c.destination);
       s.start(0);
     } catch (e) {}
-    clearTimeout(tono.sueno);
-    tono.sueno = setTimeout(nap, 3000);
   }
 
   // MARK: - Keys
@@ -1373,6 +1383,7 @@
     if (k === K.ok) { if (Date.now() - clicked < 400) { e.preventDefault(); return; } okKey = Date.now(); }
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (tono.mudo) sound(true);   // someone is at the remote
+    wake();
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
       var was = gfocus;
@@ -1427,6 +1438,7 @@
     for (var i = 0; t && i < list.length; i++) if (list[i].el === t) return i;
     return -1;
   }
+  root.addEventListener('mousemove', wake);
   root.addEventListener('mouseover', function (e) {
     var t = tileAt(e.target), i;
     if (!t) return;
@@ -1657,6 +1669,7 @@
     armed = wanted = false;
     loadVoice();
     welcome();
+    wake(20000);   // the welcome itself takes seconds before anyone moves
   }
   /** Back to black, as before the first welcome, and ready for the next one: nothing moves, nothing sounds. */
   function arm() {
@@ -1721,6 +1734,7 @@
     hush('appear');
     sound(true);
     armed = wanted = false;
+    wake();
     unstage();
     clearWelcome();
     cab.style.visibility = '';
@@ -1809,10 +1823,12 @@
       if (diaOpen) openDia(false);
       if (CALMA) listening(false);
       hush('oculta');
+      nap();
       entrando = false; entradaN++;
       return;
     }
     lastMinute = -1; tick();
+    wake();
     if (armed) { refresh(); cue(); return; }
     refreshSoon();
     if (!welcomed) return;
