@@ -40,7 +40,7 @@
   location.search.replace(/[?&]([^=&]+)=([^&]*)/g, function (m, k, v) { Q[k] = decodeURIComponent(v); });
   // The living room: the calm layout chosen on 2026-12-11 (B: the core alone in the middle). aurora_layout=clasico, or
   // ?v=clasico in the browser, brings back the first one, which the room TV still uses.
-  var CALMA = SALA && (Q.v || C.auroraLayout || '') !== 'clasico';
+  var CALMA = (Q.v || C.auroraLayout || '') !== 'clasico';
   if (Q.alerta === '0') {
     EJEMPLO = JSON.parse(JSON.stringify(EJEMPLO));
     var pi = (EJEMPLO.pendientes && EJEMPLO.pendientes.items) || [];
@@ -189,7 +189,7 @@
   }
 
   function drawCore() {
-    var f = SALA ? {a: 2.1, b: 0.3, c: 3.4, d: 0.4, e: 0.9, sweep: 2.2} : {a: 0.62, b: 0.3, c: 1.05, d: 0.4, e: 0.18, sweep: -1.05};
+    var f = SALA || CALMA ? {a: 2.1, b: 0.3, c: 3.4, d: 0.4, e: 0.9, sweep: 2.2} : {a: 0.62, b: 0.3, c: 1.05, d: 0.4, e: 0.18, sweep: -1.05};
     var g, i;
 
     // Still: the halo and the inner hairlines.
@@ -514,9 +514,100 @@
       h += '</div>' + (rs[0].d ? '<div class="su">' + esc(rs[0].d) + '</div>' : '');
       grupos[3].push({key: 'r' + orden[i], cls: 't-red', html: h});
     }
-    var out = [], largo = Math.max(grupos[0].length, grupos[1].length, grupos[2].length, grupos[3].length);
-    for (var k = 0; k < largo; k++) for (var g = 0; g < 4; g++) if (k < grupos[g].length) out.push(grupos[g][k]);
+    if (!SALA) grupos = grupos.concat(tarjetasCuarto(d));
+    var out = [], largo = 0, g;
+    for (g = 0; g < grupos.length; g++) largo = Math.max(largo, grupos[g].length);
+    for (var k = 0; k < largo; k++) for (g = 0; g < grupos.length; g++) if (k < grupos[g].length) out.push(grupos[g][k]);
     return out;
+  }
+
+  // MARK: - His room: body, money and growth (2026-12-17)
+  //
+  // The room TV is his alone, so it shows more than the living room: his body (weight towards the goal, what the plan
+  // says now, his streaks, his sleep), his money only as percentages and bars (never an amount, on no TV), and how his
+  // work grows (the way to YouTube's partner programme, the game portals, his website). The Razer sends them in
+  // cuarto.json (`salud`, `dinero`, `crecer`); the living room's feed has none of them, so it never draws them.
+
+  function pct(v, de) { return de > 0 ? Math.max(0, Math.min(100, Math.round(v / de * 100))) : 0; }
+  function kg(v) { return (Math.round(v * 10) / 10).toFixed(1).replace('.', ','); }
+  /** A thin bar that fills to `p` %; `marca` (optional) is a tick where the month or the plan should be. */
+  function barra(p, cls, marca) {
+    return '<div class="barra ' + (cls || '') + '"><i style="width:' + Math.max(p, 1.2) + '%"></i>' +
+        (marca != null ? '<u style="left:' + marca + '%"></u>' : '') + '</div>';
+  }
+  function horas(desde, hasta) {
+    var a = /^(\d+):(\d+)$/.exec(desde || ''), b = /^(\d+):(\d+)$/.exec(hasta || '');
+    if (!a || !b) return '';
+    var m = (b[1] * 60 + +b[2]) - (a[1] * 60 + +a[2]);
+    if (m < 0) m += 1440;
+    return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + two(m % 60) : '');
+  }
+  function avancePeso(p) { return pct(p.inicio - p.actual, p.inicio - p.meta); }
+
+  /** The cards his room adds to the turns: [[body], [money], [growth]]. */
+  function tarjetasCuarto(d) {
+    var s = d.salud, m = d.dinero, c = d.crecer, cuerpo = [], plata = [], crece = [], i;
+    if (s && s.peso && s.peso.actual) {
+      var p = s.peso, baja = p.inicio - p.actual;
+      cuerpo.push({key: 'sp', cls: 't-salud', html: '<div class="k">Cuerpo · ' + esc(s.dia || '') + '</div><div class="cifra grande"><b>' + kg(p.actual) +
+          '</b><span>kg</span>' + (baja > 0 ? '<span class="up">▼ ' + kg(baja) + ' kg</span>' : '') + '</div>' +
+          barra(avancePeso(p), 'b-salud') + '<div class="su">' + avancePeso(p) + ' % del camino a ' + kg(p.meta) + ' kg · ' + esc(p.metaFecha || '') + '</div>'});
+    }
+    var ln = (s && s.linea) || [];
+    for (i = 0; i < ln.length; i++) {
+      if (ln[i].clave !== s.ahora) continue;
+      var pr = s.proteina;
+      cuerpo.push({key: 'sa' + ln[i].clave, cls: 't-salud', html: '<div class="k">Toca ahora · ' + esc(ln[i].hora || '') + '</div><div class="ti">' +
+          esc(ln[i].ti) + '</div><div class="su">' + esc(ln[i].de || '') + '</div>' +
+          (pr ? barra(pct(pr.llevas, pr.meta), 'b-salud') + '<div class="su mono">' + pr.llevas + ' de ' + pr.meta + ' g de proteína</div>' : '')});
+    }
+    var ra = (s && s.rachas) || [];
+    if (ra.length) {
+      var otras = [];
+      for (i = 1; i < ra.length && i < 3; i++) otras.push(esc(ra[i].ti) + ' <span class="num">' + ra[i].dias + '</span>');
+      cuerpo.push({key: 'sr', cls: 't-salud', html: '<div class="k">Rachas</div><div class="cifra grande"><b>' + ra[0].dias + '</b><span>' +
+          (ra[0].dias === 1 ? 'día ' : 'días ') + esc(ra[0].ti) + '</span></div><div class="su">' + otras.join(' · ') + '</div>'});
+    }
+    if (s && (s.sueno || s.pasos)) {
+      var dur = s.sueno ? horas(s.sueno.dormir, s.sueno.levantar) : '';
+      cuerpo.push({key: 'ss', cls: 't-salud', html: '<div class="k">Anoche</div><div class="cifra grande"><b>' + esc(dur || '—') + '</b><span>de sueño</span></div>' +
+          '<div class="su mono">' + (s.sueno ? esc(s.sueno.dormir) + ' → ' + esc(s.sueno.levantar) : '') +
+          (s.pasos ? ' · ' + thousands(s.pasos.ayer) + ' pasos ayer' : '') + '</div>'});
+    }
+    if (m && m.anillo) {
+      // Either how much of what came in has gone (mesVa: it races the month, so a tick shows where the month is) or,
+      // when the month's income isn't believable yet, how many of its payments are done.
+      var an = m.anillo, tiempo = pct(m.diaDelMes, m.diasMes);
+      plata.push({key: 'dm', cls: 't-dinero', html: '<div class="k">Dinero · ' + esc(m.mes || '') + '</div><div class="cifra grande"><b>' + an.pct + '<i class="pc">%</i></b><span>' + esc(an.de) + '</span></div>' + barra(an.pct, an.mesVa && an.pct > tiempo + 10 ? 'b-alto' : 'b-dinero', an.mesVa ? tiempo : null) +
+          '<div class="su">' + (an.mesVa ? 'el mes va en el ' + tiempo + ' %' : 'día ' + m.diaDelMes + ' de ' + m.diasMes) +
+          (m.casaPct != null ? ' · casa ' + m.casaPct + ' %' : '') + '</div>'});
+    }
+    var pg = (m && m.pagos) || [];
+    for (i = 0; i < pg.length && plata.length < 3; i++) {
+      if (pg[i].estado === 'pagado') continue;
+      plata.push({key: 'dp' + pg[i].ti, cls: 't-dinero' + (pg[i].estado === 'atrasado' ? ' t-hoy' : ''), html: '<div class="k">' +
+          (pg[i].estado === 'atrasado' ? 'Pago atrasado' : pg[i].estado === 'pronto' ? 'Pago pronto' : 'Próximo pago') + '</div><div class="ti">' +
+          esc(pg[i].ti) + '</div><div class="su">vence ' + esc(pg[i].cuando) + '</div>'});
+    }
+    if (c && c.ypp) {
+      var y = c.ypp;
+      crece.push({key: 'cy', cls: 't-crece', html: '<div class="k">Camino al YPP</div><div class="ypp">' +
+          '<div><span>' + thousands(y.subs) + '<em>/' + thousands(y.subsMeta) + ' subs</em></span>' + barra(pct(y.subs, y.subsMeta), 'b-crece') + '</div>' +
+          '<div><span>' + thousands(y.horas) + '<em>/' + thousands(y.horasMeta) + ' h</em></span>' + barra(pct(y.horas, y.horasMeta), 'b-crece') + '</div>' +
+          '<div><span>' + thousands(y.subidas) + '<em>/' + y.subidasMeta + ' subidas</em></span>' + barra(pct(y.subidas, y.subidasMeta), 'b-crece') + '</div></div>'});
+    }
+    var po = (c && c.portales) || [];
+    for (i = 0; i < po.length && i < 3; i++) {
+      crece.push({key: 'cp' + po[i].red, cls: 't-crece', html: '<div class="k">' + esc(po[i].red) + '</div><div class="cifra grande"><b>' + thousands(po[i].v) +
+          '</b><span>' + esc(po[i].em) + '</span></div>' + (po[i].d ? '<div class="su">' + esc(po[i].d) + '</div>' : '')});
+    }
+    if (c && c.web) {
+      var o = c.web.origen || [], od = [];
+      for (i = 0; i < o.length && i < 3; i++) od.push(esc(o[i].de) + ' ' + o[i].pct + ' %');
+      crece.push({key: 'cw', cls: 't-crece', html: '<div class="k">torohuar.dev · ' + esc(c.web.d || '') + '</div><div class="cifra grande"><b>' +
+          thousands(c.web.visitas) + '</b><span>visitas</span></div><div class="su">' + od.join(' · ') + '</div>'});
+    }
+    return [cuerpo, plata, crece];
   }
 
   // Each side: two cards that take turns (one going into the core while the other grows), at heights that change.
@@ -739,20 +830,22 @@
 
   function buildDia() {
     dia = el('div', 'ab dia', root);
-    dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
+    if (SALA) dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
+    else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg">Tu día</span></span>' +
+        '<span class="meta">◀ ▶ cambiar · ▲ para volver</span></div><div class="paginas en-0"><div class="pagina p-tu cols"></div><div class="pagina p-dia cols"></div></div>';
   }
   function renderDia(d) {
     diaData = d;
     var h = '<div class="col c-noticias"><div class="etq">Noticias</div>', i;
     var nn = (d.noticias && d.noticias.items) || [];
-    for (i = 0; i < nn.length && i < 5; i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
+    for (i = 0; i < nn.length && i < (SALA ? 5 : 4); i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
     h += '</div><div class="col c-numeros"><div class="etq">Tus números</div><div class="nums">';
     var r = d.redes || [];
     for (i = 0; i < r.length && i < 6; i++) {
       h += '<div class="n' + (r[i].oro ? ' oro' : '') + '"><div class="red">' + esc(r[i].red) + '</div><div class="v">' + thousands(r[i].v) +
           '<em>' + esc(r[i].em) + '</em></div><div class="d' + (r[i].q ? ' q' : '') + '">' + esc(r[i].d) + '</div></div>';
     }
-    h += '</div></div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
+    h += '</div>' + (SALA ? '' : crecerYpp(d.crecer)) + '</div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
     var p = (d.pendientes && d.pendientes.items) || [];
     for (i = 0; i < p.length && i < 4; i++) {
       h += '<div class="pend"><span class="m' + (p[i].tipo === 'hoy' ? ' r' : p[i].tipo === 'afuera' ? ' a' : '') + '"></span><div class="x"><div class="ti">' +
@@ -760,13 +853,127 @@
     }
     h += '</div><div class="col c-videos"><div class="etq">Tus videos</div>';
     var v = (d.videos && d.videos.items) || [];
-    for (i = 0; i < v.length && i < 3; i++) {
+    for (i = 0; i < v.length && i < (SALA ? 3 : 2); i++) {
       h += '<div class="vid"><div class="mini"' + (v[i].img ? ' style="background-image:url(\'' + esc(v[i].img) + '\')"' : '') +
           '><b>' + esc(v[i].dur || '') + '</b></div><div class="x"><div class="ti">' + esc(v[i].ti) + '</div><div class="su">' +
           thousands(v[i].vistas) + ' vistas' + (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
     }
-    dia.lastChild.innerHTML = h + '</div>';
+    if (SALA) { dia.lastChild.innerHTML = h + '</div>'; return; }
+    dia.lastChild.firstChild.innerHTML = paginaTu(d);
+    dia.lastChild.lastChild.innerHTML = h + crecerPortales(d.crecer) + '</div>';
   }
+  // Tu día in his room: two pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu día» is
+  // the living room's four columns, with the way to the YPP under his numbers and the portals under his videos.
+  var pagina = 0;
+
+  /** The weight since the start, against the goal: a line drawn once as SVG (no canvas to redraw). */
+  function curvaPeso(p) {
+    var W = 560, H = 190, se = p.serie || [], lo = Math.min(p.meta, p.actual) - 0.5, hi = p.inicio + 0.5, i, pts = [];
+    var yv = function (v) { return Math.round(14 + (hi - v) / (hi - lo) * (H - 40)); };
+    // x is the day of the plan (`n`, and `dias` still to go after the last weighing): the way left shows, and the dashed
+    // line is the steady way to the goal.
+    var todo = (se.length ? se[se.length - 1].n : 0) + (p.dias || 0);
+    var xd = function (n) { return Math.round(8 + Math.min(1, n / Math.max(1, todo)) * (W - 16)); };
+    for (i = 0; i < se.length; i++) pts.push(xd(se[i].n) + ',' + yv(se[i].v));
+    var last = pts.length ? pts[pts.length - 1].split(',') : [8, yv(p.actual)];
+    var h = '<svg class="curva" width="' + W + '" height="' + H + '">' +
+        '<line x1="' + xd(0) + '" y1="' + yv(p.inicio) + '" x2="' + xd(todo) + '" y2="' + yv(p.meta) + '" class="ruta"/>' +
+        '<line x1="0" x2="' + W + '" y1="' + yv(p.meta) + '" y2="' + yv(p.meta) + '" class="meta"/>' +
+        '<text x="0" y="' + (yv(p.meta) - 8) + '">meta ' + kg(p.meta) + '</text>' +
+        '<line x1="0" x2="' + W + '" y1="' + yv(p.inicio) + '" y2="' + yv(p.inicio) + '" class="ini"/>' +
+        '<text x="' + W + '" y="' + (yv(p.inicio) - 8) + '" text-anchor="end">inicio ' + kg(p.inicio) + '</text>' +
+        '<polyline points="' + pts.join(' ') + '" class="glow"/><polyline points="' + pts.join(' ') + '"/>' +
+        '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="7"/></svg>';
+    return h;
+  }
+  /** The month's money as a ring; `tiempo` (or null) puts a tick where the month is. */
+  function anillo(p, tiempo) {
+    var R = 74, L = 2 * Math.PI * R, a = (tiempo || 0) / 100 * 2 * Math.PI - Math.PI / 2;
+    return '<svg class="anillo" width="190" height="190" viewBox="-95 -95 190 190"><circle r="' + R + '" class="pista"/>' +
+        '<circle r="' + R + '" class="lleno' + (tiempo != null && p > tiempo + 10 ? ' alto' : '') + '" stroke-dasharray="' + (L * p / 100).toFixed(1) + ' ' + L.toFixed(1) + '" transform="rotate(-90)"/>' +
+        (tiempo != null ? '<line x1="' + (Math.cos(a) * (R - 14)).toFixed(1) + '" y1="' + (Math.sin(a) * (R - 14)).toFixed(1) + '" x2="' + (Math.cos(a) * (R + 14)).toFixed(1) +
+        '" y2="' + (Math.sin(a) * (R + 14)).toFixed(1) + '" class="hoy"/>' : '') + '<text y="12" text-anchor="middle">' + p + '<tspan class="pc">%</tspan></text></svg>';
+  }
+
+  function paginaTu(d) {
+    var s = d.salud || {}, m = d.dinero, i, h = '<div class="col c-cuerpo"><div class="etq">Cuerpo' + (s.dia ? ' · ' + esc(s.dia) : '') + '</div>';
+    if (s.peso && s.peso.actual) {
+      var p = s.peso;
+      h += '<div class="peso"><b>' + kg(p.actual) + '</b><em>kg</em>' + (p.inicio > p.actual ? '<span class="up">▼ ' + kg(p.inicio - p.actual) + ' kg</span>' : '') +
+          '<span class="de">' + avancePeso(p) + ' % del camino · ' + esc(p.metaFecha || '') + '</span></div>' + curvaPeso(p);
+    }
+    var ra = s.rachas || [];
+    if (ra.length) {
+      h += '<div class="rachas">';
+      for (i = 0; i < ra.length && i < 3; i++) h += '<div><b>' + ra[i].dias + '</b><span>' + esc(ra[i].ti) + '</span></div>';
+      h += '</div>';
+    }
+    if (s.sueno || s.pasos) {
+      h += '<div class="anoche">';
+      if (s.sueno) h += '<div><span class="k2">Sueño</span><b>' + esc(horas(s.sueno.dormir, s.sueno.levantar)) + '</b><span class="mono">' + esc(s.sueno.dormir) + ' → ' + esc(s.sueno.levantar) + '</span></div>';
+      if (s.pasos) h += '<div><span class="k2">Pasos ayer</span><b>' + thousands(s.pasos.ayer) + '</b>' + barra(pct(s.pasos.ayer, s.pasos.meta), 'b-salud') + '</div>';
+      h += '</div>';
+    }
+    h += '</div><div class="col c-plan"><div class="etq">Plan de hoy</div>';
+    var ln = s.linea || [];
+    for (i = 0; i < ln.length; i++) {
+      var est = ln[i].hecho ? 'hecho' : ln[i].clave === s.ahora ? 'actual' : '';
+      h += '<div class="paso ' + est + '"><span class="hora">' + esc(ln[i].hora || '') + '</span><span class="m"></span><div class="x"><div class="ti">' + esc(ln[i].ti) +
+          (est === 'actual' ? '<span class="chip">AHORA</span>' : '') + '</div><div class="su">' + esc(ln[i].de || '') + '</div></div></div>';
+    }
+    if (s.proteina) {
+      h += '<div class="prot"><span class="k2">Proteína</span><b>' + s.proteina.llevas + '</b><em>/ ' + s.proteina.meta + ' g</em>' +
+          barra(pct(s.proteina.llevas, s.proteina.meta), 'b-salud') + '</div>';
+    }
+    h += '</div><div class="col c-dinero"><div class="etq">Dinero' + (m ? ' · ' + esc(m.mes || '') : '') + '</div>';
+    if (m && m.anillo) {
+      var an = m.anillo, tiempo = pct(m.diaDelMes, m.diasMes);
+      h += '<div class="mes">' + anillo(an.pct, an.mesVa ? tiempo : null) + '<div class="x"><div class="ti">' + esc(an.de) + '</div><div class="su">' +
+          (an.mesVa ? 'el mes va en el ' + tiempo + ' %' : 'día ' + m.diaDelMes + ' de ' + m.diasMes) + '</div></div></div>';
+      if (m.casaPct != null) {
+        h += '<div class="reparto"><div class="barra doble"><i style="width:' + m.casaPct + '%"></i></div><div class="leyenda"><span>casa ' + m.casaPct +
+            ' %</span><span>tú ' + (100 - m.casaPct) + ' %</span></div></div>';
+      }
+      var se = m.semanas || [];
+      if (se.length) {
+        h += '<div class="semanas">';
+        for (i = 0; i < se.length; i++) h += '<div><i style="height:' + Math.max(4, se[i]) + '%"></i><span>sem ' + (i + 1) + '</span></div>';
+        h += '</div>';
+      }
+    }
+    var pg = (m && m.pagos) || [];
+    for (i = 0; i < pg.length && i < 3; i++) {
+      h += '<div class="pago ' + esc(pg[i].estado) + '"><span class="m"></span><span class="ti">' + esc(pg[i].ti) + '</span><span class="cuando">' + esc(pg[i].cuando) + '</span></div>';
+    }
+    if (m && m.suscripciones) h += '<div class="su subs">' + m.suscripciones + ' suscripciones activas</div>';
+    return h + '</div>';
+  }
+  /** Under his numbers: the way to the YPP. Under his videos: the portals and his website. */
+  function crecerYpp(c) {
+    if (!c || !c.ypp) return '';
+    var y = c.ypp;
+    return '<div class="etq sub">Camino al YPP</div><div class="ypp">' +
+        '<div><span>' + thousands(y.subs) + '<em>/' + thousands(y.subsMeta) + ' subs</em></span>' + barra(pct(y.subs, y.subsMeta), 'b-crece') + '</div>' +
+        '<div><span>' + thousands(y.horas) + '<em>/' + thousands(y.horasMeta) + ' h de vista</em></span>' + barra(pct(y.horas, y.horasMeta), 'b-crece') + '</div>' +
+        '<div><span>' + thousands(y.shorts) + '<em>/' + thousands(y.shortsMeta) + ' vistas de Shorts</em></span>' + barra(pct(y.shorts, y.shortsMeta), 'b-crece') + '</div></div>';
+  }
+  function crecerPortales(c) {
+    if (!c) return '';
+    var h = '', po = c.portales || [], i;
+    if (po.length || c.web) h += '<div class="etq sub">Portales y web</div><div class="nums">';
+    for (i = 0; i < po.length && i < 3; i++) {
+      h += '<div class="n"><div class="red">' + esc(po[i].red) + '</div><div class="v">' + thousands(po[i].v) + '<em>' + esc(po[i].em) + '</em></div><div class="d q">' + esc(po[i].d || '') + '</div></div>';
+    }
+    if (c.web) h += '<div class="n"><div class="red">torohuar.dev</div><div class="v">' + thousands(c.web.visitas) + '<em>visitas</em></div><div class="d q">' + esc(c.web.d || '') + '</div></div>';
+    return h + (h ? '</div>' : '');
+  }
+  function irPagina(n) {
+    pagina = n;
+    dia.lastChild.className = 'paginas en-' + n;
+    var ps = dia.firstChild.querySelectorAll('.pg');
+    for (var i = 0; i < ps.length; i++) ps[i].className = 'pg' + (i === n ? ' on' : '');
+  }
+
   /** Draws Tu día once, unseen, so its first opening doesn't stall: after the welcome and on coming back. */
   function prepaint() {
     if (!dia || diaOpen) return;
@@ -782,14 +989,60 @@
     if (tema) {
       // Only what changes: rewriting the same title laid the whole sheet out again as it opened.
       var t = dia.firstChild.firstChild, title = 'Aurora · ' + TEMA[tema], cols = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
+      var cuerpo = SALA ? dia.lastChild : dia.lastChild.lastChild;
+      if (!SALA) { cols = 'pagina p-dia ' + cols; irPagina(tema === 'todo' ? 0 : 1); }
       if (t.textContent !== title) t.textContent = title;
-      if (dia.lastChild.className !== cols) dia.lastChild.className = cols;
+      if (cuerpo.className !== cols) cuerpo.className = cols;
       diaTimer = setTimeout(function () { openDia(false); }, 40000);
     }
     dia.className = 'ab dia' + (tema ? ' abierta' : '');
     // The core flies to the corner and speaks from there, above the answer.
     var h = document.documentElement, was = / responde/.test(h.className);
     h.className = h.className.replace(/ responde| regresa/g, '') + (tema ? ' responde' : was ? ' regresa' : '');
+  }
+
+  // MARK: - Aurora wakes him up (room only, 2026-12-17)
+  //
+  // At the alarm the Razer turns the TV on and opens Aurora with `despertar`. First she calls him: the hour big, the
+  // core breathing faster over a dawn, «¿Ya despertaste?» and the voice getting louder. A key of the remote is his
+  // «yes»: then she tells him the day — the weather, what happened overnight, the news — each sentence written on the
+  // screen as she says it, with a card of what it is about. Here only the drawing; ?despertar=1|2 shows it in a browser.
+
+  var dz = null;
+  function buildDespertar() {
+    dz = el('div', 'ab despierta', root);
+    dz.innerHTML = '<div class="alba"></div><div class="dz-llama"><div class="dz-hora"></div><div class="dz-saludo"></div>' +
+        '<div class="dz-pide">¿Ya despertaste? &nbsp;Aprieta <b>OK</b></div></div>' +
+        '<div class="dz-habla"><div class="dz-tema"></div><div class="dz-frase"></div><div class="dz-ficha"></div></div><div class="dz-temas"></div>';
+  }
+  /** fase 1: calling him; fase 2: telling him the day, on sentence `n` of `dice` (with its subject and card). */
+  function despertar(fase, plan, n) {
+    if (!dz) buildDespertar();
+    var h = new Date();
+    dz.querySelector('.dz-hora').textContent = plan.hora || (two(h.getHours()) + ':' + two(h.getMinutes()));
+    dz.querySelector('.dz-saludo').innerHTML = 'Buenos días, <b>' + esc(forma.n) + '</b>';
+    var t = plan.temas[n] || plan.temas[0], dots = '';
+    for (var i = 0; i < plan.temas.length; i++) dots += '<i class="' + (i < n ? 'ya' : i === n ? 'on' : '') + '"></i>';
+    dz.querySelector('.dz-tema').textContent = t.tema;
+    dz.querySelector('.dz-frase').innerHTML = t.frase;
+    dz.querySelector('.dz-ficha').innerHTML = t.ficha || '';
+    dz.querySelector('.dz-temas').innerHTML = dots;
+    dz.className = 'ab despierta ve f' + fase;
+    var html = document.documentElement;
+    html.className = html.className.replace(/ despertando| responde/g, '') + ' despertando' + (fase === 2 ? ' responde' : '');
+  }
+
+  /** A sample morning for the browser (?despertar=1|2&n=0..4). */
+  function mananaMuestra() {
+    return {hora: '08:30', temas: [
+      {tema: 'Buenos días', frase: '<span class="dicho">Buenos días, ToroHuar.</span> Son las ocho y media.'},
+      {tema: 'Clima · Lima', frase: '<span class="dicho">En Lima hay 19 grados</span> y llega a 25 en la tarde, con sol después del mediodía.',
+        ficha: '<div class="clima"><div class="t">19<i class="gr">°</i><em>ahora</em></div><div class="curso"><div class="barra b-sol"><i style="width:100%"></i><u style="left:8%"></u></div>' +
+          '<div class="leyenda"><span>8 a. m. · 19°</span><span>3 p. m. · 25°</span><span>10 p. m. · 20°</span></div></div><div class="t">25<i class="gr">°</i><em>máxima</em></div></div>'},
+      {tema: 'Mientras dormías', frase: '<span class="dicho">Tu juego sumó 26 visitas en itch</span> durante la noche.',
+        ficha: '<div class="clima"><div class="t oro">+26<em>visitas en itch</em></div><div class="t">4,992<em>en total</em></div><div class="t">316<em>descargas</em></div></div>'},
+      {tema: 'Radar · Juegos', frase: '<span class="dicho">Un estudio de Arequipa</span> abre su demo en Steam.'},
+      {tema: 'Para hoy', frase: '<span class="dicho">Te toca subir la versión 8.08 a Playgama.</span> ¿Empezamos?'}]};
   }
 
   // MARK: - Voice: the mic button of the Magic Remote
@@ -1142,8 +1395,8 @@
     move(cap, x, 0);
     if (!pie) return;
     // In the living room the keys sit at the left under the row; the caption takes their place when it reaches them.
-    pie.style.left = (SALA ? FILA_X : 1222 - pie.offsetWidth) + 'px';
-    pie.style.opacity = (x < FILA_X + pie.offsetWidth + 40 && SALA) || (!SALA && x + cap.offsetWidth > 1222 - pie.offsetWidth - 40) ? '0' : '1';
+    pie.style.left = (SALA || CALMA ? FILA_X : 1222 - pie.offsetWidth) + 'px';
+    pie.style.opacity = (x < FILA_X + pie.offsetWidth + 40 && (SALA || CALMA)) || (!SALA && !CALMA && x + cap.offsetWidth > 1222 - pie.offsetWidth - 40) ? '0' : '1';
   }
 
   function open(a) {
@@ -1410,6 +1663,7 @@
     }
     if (dia && diaOpen) {
       if (k === K.up || k === K.back || k === 27 || k === 8) openDia(false);
+      else if (!SALA && (k === K.left || k === K.right)) { irPagina(k === K.right ? 1 : 0); clearTimeout(diaTimer); diaTimer = setTimeout(function () { openDia(false); }, 40000); }
       else if (k !== K.down) return;
       e.preventDefault();
       return;
@@ -1878,7 +2132,7 @@
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
     if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
-    cue();
+    cue();    if (Q.despertar && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
   }
   var started = false;
   function go() { if (!started) { started = true; start(); } }
