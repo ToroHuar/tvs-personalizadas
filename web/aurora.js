@@ -1111,7 +1111,7 @@
   function answer(tema) {
     if (!TEMA[tema]) return;
     onda(VOZ); onda(HOLO, 260);
-    setTimeout(function () { openDia(tema); }, 420);
+    setTimeout(function () { openDia(tema); panelSound(tono.abrir); }, 420);
   }
 
   // MARK: - Panels
@@ -1569,7 +1569,10 @@
   // Awake only while someone is at the remote: a running context, even silent, took the LG from 0.5 % to 5 % late
   // frames standing still (2026-12-17, same build with and without it). It sleeps 10 s after the last key and as soon
   // as Aurora is covered: waking costs the LG 40-90 ms, and with 3 s most first steps came late (Tony, 2026-12-17).
-  var tono = {ctx: null, foco: [], ult: -1, at: 0, mudo: false, sueno: 0, despierta: 0};
+  // Opening and closing are Aurora's own glass of the dashboard (aurora_abrir / aurora_cerrar, seed 3), 4 dB over the
+  // step: a panel opening or OK on an app sounds «abrir», a panel closed by hand «cerrar» (Tony, 2026-12-17). Only
+  // what someone does: panels also close on their own (40 s, the TV going off), and those stay silent.
+  var tono = {ctx: null, foco: [], abrir: null, cerrar: null, ult: -1, at: 0, mudo: false, sueno: 0, despierta: 0, hasta: 0};
   (function () {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -1577,20 +1580,28 @@
     // took it to 10-16 % late frames moving; on the JVC 'playback' made it miss frames (1.4 % against 0).
     try { tono.ctx = new AC(); } catch (e) { return; }
     try { tono.ctx.suspend(); } catch (e) {}   // decoding needs no running context
-    [0, 1, 2, 3].forEach(function (i) {
+    function load(name, keep) {
       var x = new XMLHttpRequest();
-      x.open('GET', 'sonido/foco_' + (i + 1) + '.wav');
+      x.open('GET', 'sonido/' + name + '.wav');
       x.responseType = 'arraybuffer';
       x.onload = function () {   // a local file answers with status 0
         if (!x.response || !x.response.byteLength) return;
-        try { tono.ctx.decodeAudioData(x.response, function (b) { tono.foco[i] = b; }, function () {}); } catch (e) {}
+        try { tono.ctx.decodeAudioData(x.response, keep, function () {}); } catch (e) {}
       };
       x.send();
-    });
+    }
+    [0, 1, 2, 3].forEach(function (i) { load('foco_' + (i + 1), function (b) { tono.foco[i] = b; }); });
+    load('abrir', function (b) { tono.abrir = b; });
+    load('cerrar', function (b) { tono.cerrar = b; });
   })();
   function nap() {
+    var c = tono.ctx;
     clearTimeout(tono.sueno);
-    try { if (tono.ctx && tono.ctx.state === 'running') tono.ctx.suspend(); } catch (e) {}
+    if (!c || c.state !== 'running') return;
+    // Never halfway through a sound (OK on an app covers Aurora at once): the rest would come out when it wakes.
+    var left = tono.hasta - c.currentTime;
+    if (left > 0) { tono.sueno = setTimeout(nap, left * 1000 + 50); return; }
+    try { c.suspend(); } catch (e) {}
   }
   /** Silent with the TV off; again as the TV comes on or a key arrives. */
   function sound(on) {
@@ -1619,13 +1630,24 @@
     if (!b) return;
     tono.ult = i;
     tono.at = now;
+    play(b, (dir < 0 ? 0.944 : 1) * (0.995 + Math.random() * 0.01));
+  }
+  function play(b, rate) {
+    var c = tono.ctx;
     try {
       var s = c.createBufferSource();
       s.buffer = b;
-      s.playbackRate.value = (dir < 0 ? 0.944 : 1) * (0.995 + Math.random() * 0.01);
+      s.playbackRate.value = rate;
       s.connect(c.destination);
       s.start(0);
+      tono.hasta = Math.max(tono.hasta, c.currentTime + b.duration / rate + 0.1);
     } catch (e) {}
+  }
+  /** «abrir» or «cerrar», for what someone just did. */
+  function panelSound(b) {
+    if (!b || !tono.ctx || tono.mudo || armed || document.hidden) return;
+    wake();
+    play(b, 1);
   }
 
   // MARK: - Keys
@@ -1640,12 +1662,12 @@
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
       var was = gfocus;
-      if (k === K.back || k === 27 || k === 8) closeSheet();
+      if (k === K.back || k === 27 || k === 8) { closeSheet(); panelSound(tono.cerrar); }
       else if (k === K.left && gfocus % COLS > 0) gfocus--;
       else if (k === K.right && gfocus % COLS < COLS - 1 && gfocus < grid.length - 1) gfocus++;
       else if (k === K.up && gfocus >= COLS) gfocus -= COLS;
       else if (k === K.down && gfocus + COLS < grid.length) gfocus += COLS;
-      else if (k === K.ok && grid[gfocus]) open(grid[gfocus].a);
+      else if (k === K.ok && grid[gfocus]) { panelSound(tono.abrir); open(grid[gfocus].a); }
       else return;
       if (sheetOpen && gfocus !== was) stepSound(gfocus < was ? -1 : 1);
       if (sheetOpen) showGridFocus();
@@ -1653,25 +1675,25 @@
       return;
     }
     if (entradasOpen) {
-      if (k === K.back || k === K.up || k === 27 || k === 8) closeEntradas();
+      if (k === K.back || k === K.up || k === 27 || k === 8) { closeEntradas(); panelSound(tono.cerrar); }
       else if (k === K.left && infocus > 0) { infocus--; showInFocus(); stepSound(-1); }
       else if (k === K.right && infocus < ins.length - 1) { infocus++; showInFocus(); stepSound(1); }
-      else if (k === K.ok && ins[infocus]) { var pick = ins[infocus].a; closeEntradas(); open(pick); }
+      else if (k === K.ok && ins[infocus]) { var pick = ins[infocus].a; closeEntradas(); panelSound(tono.abrir); open(pick); }
       else if (k !== K.down) return;
       e.preventDefault();
       return;
     }
     if (dia && diaOpen) {
-      if (k === K.up || k === K.back || k === 27 || k === 8) openDia(false);
+      if (k === K.up || k === K.back || k === 27 || k === 8) { openDia(false); panelSound(tono.cerrar); }
       else if (!SALA && (k === K.left || k === K.right)) { irPagina(k === K.right ? 1 : 0); clearTimeout(diaTimer); diaTimer = setTimeout(function () { openDia(false); }, 40000); }
       else if (k !== K.down) return;
       e.preventDefault();
       return;
     }
-    if (dia && k === K.down) { onda(HOLO); openDia('todo'); e.preventDefault(); return; }
+    if (dia && k === K.down) { onda(HOLO); openDia('todo'); panelSound(tono.abrir); e.preventDefault(); return; }
     if (k === K.left && focus > 0) { focus--; showFocus(); flashCore(); stepSound(-1); }
     else if (k === K.right && focus < row.length - 1) { focus++; showFocus(); flashCore(); stepSound(1); }
-    else if (k === K.ok && row[focus]) open(row[focus].a);
+    else if (k === K.ok && row[focus]) { panelSound(tono.abrir); open(row[focus].a); }
     else if (k === K.back) TV.back();
     else return;
     e.preventDefault();
@@ -1708,17 +1730,18 @@
     var t = tileAt(e.target), i;
     if (sheetOpen) {
       i = indexIn(grid, t);
-      if (i >= 0) open(grid[i].a);
-      else if (!sheet.contains(e.target)) closeSheet();
+      if (i >= 0) { panelSound(tono.abrir); open(grid[i].a); }
+      else if (!sheet.contains(e.target)) { closeSheet(); panelSound(tono.cerrar); }
     } else if (entradasOpen) {
       i = indexIn(ins, t);
-      if (i >= 0) { var pick = ins[i].a; closeEntradas(); open(pick); }
-      else if (!entradas.contains(e.target)) closeEntradas();
+      if (i >= 0) { var pick = ins[i].a; closeEntradas(); panelSound(tono.abrir); open(pick); }
+      else if (!entradas.contains(e.target)) { closeEntradas(); panelSound(tono.cerrar); }
     } else if (dia && diaOpen) {
       openDia(false);
+      panelSound(tono.cerrar);
     } else {
       i = indexIn(row, t);
-      if (i >= 0) { if (i !== focus) { focus = i; showFocus(); } open(row[i].a); }   // the cursor already focused it
+      if (i >= 0) { if (i !== focus) { focus = i; showFocus(); } panelSound(tono.abrir); open(row[i].a); }   // the cursor already focused it
     }
   });
   root.addEventListener('wheel', function (e) {
