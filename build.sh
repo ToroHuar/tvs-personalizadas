@@ -154,6 +154,7 @@ final class Config {
     static final boolean OPEN_IN_STREMIO = $STREMIO;
     static final boolean OPEN_IN_NUVIO = $NUVIO;
     static final boolean AURORA = $AURORA;   // home_style=aurora: Home opens AuroraActivity (Lima)
+    static final String AURORA_ALARM = "$(prop aurora_alarm '')";   // HH:mm: Aurora wakes him (Despertar), room only
 }
 EOF
 

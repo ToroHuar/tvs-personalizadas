@@ -682,3 +682,4 @@ html.aurora #stage { display: none; }
 #aurora .despierta .gr { font-family: Saira, sans-serif; font-weight: 300; vertical-align: .32em; font-size: .6em; margin-left: 2px; }
 #aurora .despierta .dz-pide { top: 960px; }
 #aurora .pc { font-family: Saira, sans-serif; font-weight: 300; font-style: normal; font-size: .6em; margin-left: .06em; }
+#aurora .despierta.f2 .dz-habla.cambia { opacity: 0; -webkit-transform: translateY(14px); transform: translateY(14px); -webkit-transition: opacity 340ms, -webkit-transform 340ms; transition: opacity 340ms, transform 340ms; }

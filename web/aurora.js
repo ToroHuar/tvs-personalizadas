@@ -1045,6 +1045,198 @@
       {tema: 'Para hoy', frase: '<span class="dicho">Te toca subir la versión 8.08 a Playgama.</span> ¿Empezamos?'}]};
   }
 
+  // MARK: - The real morning: the alarm (Despertar.java) opened Aurora
+  //
+  // She calls him with her own recorded voice (sonido/voz, Tony 2026-12-17: mixed for now), starting at a medium
+  // volume and asking again every minute a bit louder, for 10 minutes; then she gives the volume back and leaves the
+  // screen. Any key is his «yes»: she tells him the day in the TV's own voice (what changes every day), each sentence
+  // lit on the screen as it is said, and gives the volume back at the end. Right/OK skips a subject, Back ends it.
+
+  var manana = {on: false, fase: 0, plan: null, wx: null, wxT: 0, n: 0, parte: 0, vol0: -1, vol: 0, intento: 0, timer: 0, audio: null, gen: 0};
+  var VOL_INICIO = 35, VOL_PASO = 6, VOL_TOPE = 90, INTENTOS = 10;
+
+  function andro(m) { var A = window.FmtvAndroid; return A && typeof A[m] === 'function' ? A : null; }
+  function volumenA(p) { var A = andro('volumenA'); if (A) try { A.volumenA(Math.round(p)); } catch (e) {} }
+  /** One of her recorded sentences (sonido/voz/<id>.wav), then fn. */
+  function vozGrabada(id, fn) {
+    var g = manana.gen, a = new Audio('sonido/voz/' + id + '.wav'), done = false;
+    function fin() { if (done) return; done = true; if (fn && g === manana.gen) fn(); }
+    a.onended = a.onerror = fin;
+    manana.audio = a;
+    try { var p = a.play(); if (p && p.catch) p.catch(fin); } catch (e) { fin(); }
+  }
+  // The TV's voice: FmtvAndroid.habla(text, id) answers through AuroraVoz.listo(id, ok). In a browser, a pause as long
+  // as the sentence would take.
+  var vozTV = {n: 0, cb: {}};
+  window.AuroraVoz = {listo: function (id, ok) { var f = vozTV.cb[id]; delete vozTV.cb[id]; if (f) f(ok); }};
+  function hablaTV(texto, fn) {
+    var g = manana.gen, A = andro('habla'), id = ++vozTV.n;
+    function fin() { if (g === manana.gen) fn(); }
+    if (!A) { manana.timer = setTimeout(fin, 1200 + texto.length * 62); return; }
+    vozTV.cb[id] = fin;
+    try { A.habla(texto, id); } catch (e) { delete vozTV.cb[id]; fin(); }
+  }
+  function callar() {
+    manana.gen++;
+    clearTimeout(manana.timer);
+    if (manana.audio) { try { manana.audio.pause(); } catch (e) {} manana.audio = null; }
+    var A = andro('calla');
+    if (A) try { A.calla(); } catch (e) {}
+    vozTV.cb = {};
+  }
+
+  var DIA_LARGO = {lun: 'lunes', mar: 'martes', 'mié': 'miércoles', jue: 'jueves', vie: 'viernes', 'sáb': 'sábado', dom: 'domingo'};
+  /** «dom 20» → «domingo 20», as it is said. */
+  function diaEntero(t) { var w = String(t || '').split(' '); if (DIA_LARGO[w[0]]) w[0] = DIA_LARGO[w[0]]; return w.join(' '); }
+  /** What she tells him, from the feed and the day's forecast: [{tema, partes: [sentence], ficha}]. */
+  function mananaDe(d, wx) {
+    var temas = [], i, s;
+    function limpio(t) {   // as it is said: no marks, no units in letters
+      return String(t || '').replace(/\*\*/g, '').replace(/~/g, '').replace(/ · /g, ', ').replace(/…$/, '')
+          .replace(/(\d) ?kcal/g, '$1 calorías').replace(/(\d) ?g de /g, '$1 gramos de ').trim();
+    }
+    if (wx && wx.daily && wx.current) {
+      var ahora = Math.round(wx.current.temperature_2m), max = Math.round(wx.daily.temperature_2m_max[0]),
+          lluvia = (wx.daily.precipitation_probability_max || [])[0], cielo = sky(wx.daily.weather_code[0], true);
+      var partes = ['En ' + (C.city || 'Lima') + ' hay ' + ahora + ' grados.', 'Hoy llega a ' + max + ' grados' + (cielo ? ', con ' + cielo : '') + '.'];
+      if (lluvia >= 40) partes.push('Hay ' + lluvia + ' por ciento de probabilidad de lluvia.');
+      var hs = (wx.hourly && wx.hourly.temperature_2m) || [], ley = '';
+      for (i = 9; i <= 21; i += 6) if (hs[i] != null) ley += '<span>' + (i > 12 ? i - 12 + ' p. m.' : i + ' a. m.') + ' · ' + Math.round(hs[i]) + '°</span>';
+      temas.push({tema: 'Clima · ' + (C.city || 'Lima'), partes: partes,
+        ficha: '<div class="clima"><div class="t">' + ahora + '<i class="gr">°</i><em>ahora</em></div><div class="curso"><div class="barra b-sol"><i style="width:100%"></i></div>' +
+          '<div class="leyenda">' + ley + '</div></div><div class="t">' + max + '<i class="gr">°</i><em>máxima</em></div></div>'});
+    }
+    // Overnight: what moved since midnight in his networks and games.
+    var rs = d.redes || [], movio = [], fichas = '';
+    for (i = 0; i < rs.length; i++) {
+      var m = /^\+(\d+) hoy/.exec(rs[i].d || '');
+      if (m && +m[1] > 0) { movio.push(m[1] + ' ' + rs[i].em + ' en ' + rs[i].red); fichas += '<div class="t oro">+' + m[1] + '<em>' + esc(rs[i].em) + ' · ' + esc(rs[i].red) + '</em></div>'; }
+    }
+    var it = (d.itch && d.itch.items) || [], mejor = null;
+    for (i = 0; i < it.length; i++) if (it[i].hoy > 0 && (!mejor || it[i].hoy > mejor.hoy)) mejor = it[i];
+    s = movio.length ? ['Mientras dormías sumaste ' + movio.slice(0, 2).join(' y ') + '.'] : ['Anoche todo estuvo tranquilo en tus redes.'];
+    if (mejor) s.push(mejor.ti.replace(/ — .*/, '') + ' fue el que más se movió.');
+    temas.push({tema: 'Mientras dormías', partes: s, ficha: fichas ? '<div class="clima">' + fichas + '</div>' : ''});
+    // The news: the first two.
+    var nn = (d.noticias && d.noticias.items) || [];
+    if (nn.length) {
+      s = ['En las noticias: ' + limpio(nn[0].ti) + '.'];
+      if (nn[1]) s.push('Y también: ' + limpio(nn[1].ti) + '.');
+      temas.push({tema: (nn[0].k || 'Noticias').split(' · ')[0], partes: s});
+    }
+    // His body: the day of the plan, the way to the goal, what comes first.
+    var sa = d.salud;
+    if (sa && sa.peso && sa.peso.actual) {
+      var falta = sa.peso.actual - sa.peso.meta;
+      s = [(sa.dia ? sa.dia.split(' · ')[0].replace('Día', 'Hoy es el día') + ' de tu plan.' : '') +
+           (falta > 0 ? ' Te faltan ' + kg(falta) + ' kilos para la meta.' : ' Ya estás en tu meta.')];
+      var ln = sa.linea || [];
+      for (i = 0; i < ln.length; i++) if (!ln[i].hecho) { s.push('Lo primero: ' + limpio(ln[i].ti) + (ln[i].de ? ', ' + limpio(ln[i].de) : '') + '.'); break; }
+      temas.push({tema: 'Tu cuerpo', partes: s, ficha: '<div class="clima"><div class="t">' + kg(sa.peso.actual) + '<em>kg hoy</em></div>' +
+        '<div class="curso">' + barra(avancePeso(sa.peso), 'b-salud') + '<div class="leyenda"><span>' + avancePeso(sa.peso) + ' % del camino</span><span>' +
+        esc(sa.peso.metaFecha || '') + '</span></div></div><div class="t">' + kg(sa.peso.meta) + '<em>meta</em></div></div>'});
+    }
+    // For today: what Baton says is his, and a payment that is close (never an amount).
+    s = [];
+    if (d.dice) s.push(limpio(d.dice));
+    var pg = (d.dinero && d.dinero.pagos) || [];
+    for (i = 0; i < pg.length; i++) if (pg[i].estado === 'atrasado' || pg[i].estado === 'pronto') { s.push((pg[i].estado === 'atrasado' ? 'Ojo, ' : 'Y recuerda: ') + pg[i].ti.toLowerCase() + (pg[i].estado === 'atrasado' ? ' está atrasado.' : ' vence el ' + diaEntero(pg[i].cuando) + '.')); break; }
+    if (s.length) temas.push({tema: 'Para hoy', partes: s});
+    return {temas: temas};
+  }
+  /** The screen for subject n with its first `hasta` sentences lit. */
+  function mananaPinta(cambia) {
+    var p = manana.plan, t = p.temas[manana.n];
+    if (!t) return;
+    var h = '';
+    for (var i = 0; i < t.partes.length; i++) h += (i ? ' ' : '') + (i <= manana.parte ? '<span class="dicho">' + esc(t.partes[i]) + '</span>' : esc(t.partes[i]));
+    t.frase = h;
+    if (!cambia) { despertar(2, p, manana.n); return; }
+    var hb = dz.querySelector('.dz-habla');
+    hb.className = 'dz-habla cambia';   // out, new words, back in: never a cut
+    manana.timer = setTimeout(function () { despertar(2, p, manana.n); hb.className = 'dz-habla'; }, 380);
+  }
+  function mananaSigue() {
+    var p = manana.plan, t = p.temas[manana.n], g = manana.gen;
+    if (!t) { mananaCierra(); return; }
+    hablaTV(t.partes[manana.parte], function () {
+      if (g !== manana.gen) return;
+      if (++manana.parte < t.partes.length) { mananaPinta(false); mananaSigue(); return; }
+      manana.n++; manana.parte = 0;
+      if (!p.temas[manana.n]) { mananaCierra(); return; }
+      mananaPinta(true);
+      manana.timer = setTimeout(mananaSigue, 900);
+    });
+  }
+  function mananaCierra() {
+    vozGrabada('cierra', function () { manana.timer = setTimeout(mananaFin, 1600); });
+  }
+  /** Over: the volume as it was, her screen fades away and the home stays. */
+  function mananaFin() {
+    callar();
+    if (manana.vol0 >= 0) volumenA(manana.vol0);
+    manana.on = false; manana.fase = 0;
+    if (dz) dz.className = 'ab despierta';
+    var html = document.documentElement;
+    html.className = html.className.replace(/ despertando| responde/g, '');
+  }
+  /** Calling: every minute «¿Ya despertaste?», louder; after INTENTOS the volume goes back and the screen stays. */
+  function mananaLlama() {
+    if (manana.fase !== 1) return;
+    if (manana.intento >= INTENTOS) { if (manana.vol0 >= 0) volumenA(manana.vol0); return; }
+    despertar(1, {temas: [{tema: '', frase: ''}]}, 0);   // the hour on screen keeps up
+    manana.vol = Math.min(VOL_TOPE, VOL_INICIO + manana.intento * VOL_PASO);
+    volumenA(Math.max(manana.vol, manana.vol0));
+    vozGrabada(manana.intento ? 'pide-' + ((manana.intento - 1) % 4 + 1) : (/^10:00$/.test(C.auroraAlarm || '') && new Date().getHours() === 10 ? 'llama-diez' : 'llama'));
+    manana.intento++;
+    manana.timer = setTimeout(mananaLlama, 60000);
+  }
+  /** A key while she is there. */
+  function mananaTecla(k) {
+    var K = TV.keys;
+    if (manana.fase === 1) {   // his «yes»
+      callar();
+      manana.fase = 2; manana.n = 0; manana.parte = 0;
+      volumenA(Math.max(manana.vol0, Math.min(manana.vol || VOL_INICIO, 60)));
+      clearTimeout(manana.wxT);
+      manana.plan = mananaDe(feed || {}, manana.wx);   // what is newest now: he may have taken minutes
+      if (!manana.plan.temas.length) { mananaFin(); return; }
+      mananaPinta(false);
+      vozGrabada('entra', function () { manana.timer = setTimeout(mananaSigue, 500); });
+    } else if (k === K.back || k === 27 || k === 8) {
+      mananaFin();
+    } else if (k === K.right || k === K.ok) {   // the next subject
+      callar();
+      manana.n++; manana.parte = 0;
+      if (!manana.plan.temas[manana.n]) { mananaCierra(); return; }
+      mananaPinta(true);
+      manana.timer = setTimeout(mananaSigue, 700);
+    }
+  }
+  /** The alarm: the finished home under her, then she calls. */
+  function despiertaReal() {
+    if (SALA || manana.on) return;
+    callar();
+    var A = andro('volumen');
+    manana.on = true; manana.fase = 1; manana.intento = 0; manana.n = 0; manana.parte = 0; manana.wx = null;
+    manana.vol0 = A ? A.volumen() : -1;
+    appear();
+    mananaLlama();
+    // While she calls, the day's forecast and the latest feed. The TV just woke and its Wi-Fi takes a few seconds:
+    // the forecast is asked again every 20 s until it comes (on 2026-12-17 the first ask found no network).
+    var lat = C.latitude || '-12.0464', lon = C.longitude || '-77.0428', intentos = 0;
+    (function pronostico() {
+      get('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code' +
+          '&daily=temperature_2m_max,precipitation_probability_max,weather_code&hourly=temperature_2m&forecast_days=1&timezone=auto',
+          function (wx) {
+            if (wx && wx.daily) manana.wx = wx;
+            else if (manana.fase === 1 && ++intentos < 15) manana.wxT = setTimeout(pronostico, 20000);
+          });
+    })();
+    setTimeout(loadFeed, 12000);
+  }
+  window.AuroraDespierta = function () { var A = andro('despertar'); if (A && A.despertar()) despiertaReal(); };
+
   // MARK: - Voice: the mic button of the Magic Remote
   //
   // LG's voice framework hands what is said to the app in front when the app registers as its foreground interactor
@@ -1655,6 +1847,7 @@
   var clicked = 0, okKey = 0;   // a click and an OK both open: whichever comes second within 400 ms is the same press
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, K = TV.keys;
+    if (manana.on) { mananaTecla(k); e.preventDefault(); return; }   // the alarm: any key is his «yes»
     if (k === K.ok) { if (Date.now() - clicked < 400) { e.preventDefault(); return; } okKey = Date.now(); }
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (tono.mudo) sound(true);   // someone is at the remote
@@ -1941,7 +2134,7 @@
     });
   }
   function cue() {
-    if (!ready || !armed || !wanted || document.hidden) return;
+    if (!ready || !armed || !wanted || document.hidden || manana.on) return;   // the alarm has its own voice
     if (!seen) { watchFrames(); return; }
     armed = wanted = false;
     loadVoice();
@@ -2156,7 +2349,8 @@
     ready = true;
     if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
     cue();
-    if (Q.despertar && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
+    if (Q.despertar === 'real') despiertaReal(); else window.AuroraDespierta();   // opened by the room's alarm
+    if (Q.despertar && Q.despertar !== 'real' && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
   }
   var started = false;
   function go() { if (!started) { started = true; start(); } }

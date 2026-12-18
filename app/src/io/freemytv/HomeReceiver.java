@@ -5,8 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 
 /**
- * System notices for the main process: the TV booted, this app was updated, the sleep timer ended, or the installer
- * answered about an update (Updates). Not exported.
+ * System notices for the main process: the TV booted, this app was updated, the sleep timer or the room's alarm
+ * (Despertar) went off, or the installer answered about an update (Updates). Not exported.
  */
 public class HomeReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
@@ -14,13 +14,17 @@ public class HomeReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             HomeMode.bootCheck(context);
             Updates.schedule(context);
+            Despertar.schedule(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             HomeMode.verify(context);   // app updated: complete Free My TV mode if something is missing
             HomeMode.ensureRemoteService(context, 3_000);
             Updates.schedule(context);
+            Despertar.schedule(context);
             later(() -> Updates.cleanUp(context));
         } else if (Updates.ACTION.equals(action)) {
             later(() -> Updates.status(context, intent));
+        } else if (Despertar.ACTION.equals(action)) {
+            later(() -> Despertar.fire(context));   // ADB is network
         } else if (SleepTimer.ACTION.equals(action)) {
             long setAt = intent.getLongExtra("setAt", 0);
             later(() -> SleepTimer.fire(context, setAt));   // ADB is network

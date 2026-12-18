@@ -17,7 +17,7 @@ import translate  # noqa: E402  (the catalogues and the keys the web app uses)
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
            'currency': '', 'temperature': 'auto', 'theme': 'auto', 'showCrypto': True, 'hideAnimation': False, 'hideApps': [],
            'shelfApps': [], 'drawerFirst': False, 'openPicksIn': 'apps', 'clockFormat': 'auto',
-           'homeStyle': 'freemytv', 'auroraVariant': 'sala', 'auroraFeed': ''}
+           'homeStyle': 'freemytv', 'auroraVariant': 'sala', 'auroraFeed': '', 'auroraAlarm': ''}
 
 
 def config_from_args(args):
@@ -82,6 +82,7 @@ def read_config(path):
         'homeStyle': 'aurora' if values.get('home_style', '').strip().lower() == 'aurora' else 'freemytv',
         'auroraVariant': 'cuarto' if values.get('aurora_variant', '').strip().lower() == 'cuarto' else 'sala',
         'auroraFeed': values.get('aurora_feed', '').strip(),
+        'auroraAlarm': values.get('aurora_alarm', '').strip(),   # HH:mm: Aurora wakes him (room only)
     }
 
 
@@ -158,12 +159,15 @@ def files(config, made_by):
             for name in config['auroraVoz']:
                 with open(os.path.join(voices, name), 'rb') as f:
                     out['aurora/voz/' + name] = f.read()
-    # Aurora's interface sounds (web/sonido/, made with generador-sonido): not personal, so they live in git.
+    # Aurora's interface sounds (web/sonido/, made with generador-sonido) and her recorded alarm sentences
+    # (web/sonido/voz/): not personal, so they live in git.
     sounds = os.path.join(web, 'sonido')
     if config.get('homeStyle') == 'aurora' and os.path.isdir(sounds):
-        for name in sorted(os.listdir(sounds)):
-            with open(os.path.join(sounds, name), 'rb') as f:
-                out['sonido/' + name] = f.read()
+        for folder, _, names in sorted(os.walk(sounds)):
+            for name in sorted(names):
+                rel = os.path.relpath(os.path.join(folder, name), sounds).replace(os.sep, '/')
+                with open(os.path.join(folder, name), 'rb') as f:
+                    out['sonido/' + rel] = f.read()
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:

@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -46,11 +47,21 @@ public class AuroraActivity extends Activity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     /** package + its update time -> the icon as a data: URL, so coming back doesn't redraw every icon. */
     private static final Map<String, String> ICONS = new HashMap<>();
+    /** The room's alarm opened it (Despertar): the page asks once, FmtvAndroid.despertar(). */
+    private volatile boolean despertar;
+    private AuroraVoz voz;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        despertar = getIntent().getBooleanExtra("despertar", false);
+        if (Build.VERSION.SDK_INT >= 27) {   // the alarm brings it over a sleeping screen
+            setTurnScreenOn(true);
+            setShowWhenLocked(true);
+        }
+        voz = new AuroraVoz(this, this::spoke);
+        Despertar.schedule(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         web.setFocusable(true);
@@ -74,6 +85,24 @@ public class AuroraActivity extends Activity {
         setContentView(web);
         web.requestFocus();
         web.loadUrl("file:///android_asset/aurora/index.html");
+    }
+
+    /** The alarm while Aurora is already open: the page starts calling him now. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra("despertar", false)) {
+            despertar = true;
+            web.evaluateJavascript("window.AuroraDespierta&&AuroraDespierta()", null);
+        }
+    }
+
+    /** A sentence of the TV's voice ended (ok false: not said). */
+    private void spoke(final int id, final boolean ok) {
+        main.post(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("window.AuroraVoz&&AuroraVoz.listo(" + id + "," + ok + ")", null);
+        });
     }
 
     @Override
@@ -100,6 +129,7 @@ public class AuroraActivity extends Activity {
     @Override
     protected void onDestroy() {
         work.shutdownNow();
+        voz.close();
         web.destroy();
         super.onDestroy();
     }
@@ -257,6 +287,36 @@ public class AuroraActivity extends Activity {
         @JavascriptInterface
         public void back() {
             a.leave();
+        }
+
+        /** Whether the alarm opened Aurora: true once, then false. */
+        @JavascriptInterface
+        public boolean despertar() {
+            boolean d = a.despertar;
+            a.despertar = false;
+            return d;
+        }
+
+        /** The TV's voice says text; AuroraVoz.listo(id, ok) when it ends. */
+        @JavascriptInterface
+        public void habla(String text, int id) {
+            a.voz.say(text, id);
+        }
+
+        @JavascriptInterface
+        public void calla() {
+            a.voz.quiet();
+        }
+
+        /** The TV's volume, 0-100 (-1 unknown). */
+        @JavascriptInterface
+        public int volumen() {
+            return a.voz.volume();
+        }
+
+        @JavascriptInterface
+        public void volumenA(int pct) {
+            a.voz.volume(pct);
         }
     }
 }
