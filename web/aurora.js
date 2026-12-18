@@ -674,7 +674,7 @@
   }
   function rotaOk() {
     return / ?listo/.test(root.className) && !/quieto|dormido/.test(root.className) && !diaOpen && !document.hidden &&
-        !/ (hoja|responde)\b/.test(document.documentElement.className);
+        !sheetOpen && !/ responde\b/.test(nuc.className);
   }
   function rotar() {
     if (!rotaOk() || ROT.list.length < 2) return;
@@ -997,8 +997,9 @@
     }
     dia.className = 'ab dia' + (tema ? ' abierta' : '');
     // The core flies to the corner and speaks from there, above the answer.
-    var h = document.documentElement, was = / responde/.test(h.className);
-    h.className = h.className.replace(/ responde| regresa/g, '') + (tema ? ' responde' : was ? ' regresa' : '');
+    var was = / responde\b/.test(nuc.className);
+    nucClass('regresa', !tema && was);
+    nucClass('responde', !!tema);
   }
 
   // MARK: - Aurora wakes him up (room only, 2026-12-17)
@@ -1029,7 +1030,8 @@
     dz.querySelector('.dz-temas').innerHTML = dots;
     dz.className = 'ab despierta ve f' + fase;
     var html = document.documentElement;
-    html.className = html.className.replace(/ despertando| responde/g, '') + ' despertando' + (fase === 2 ? ' responde' : '');
+    html.className = html.className.replace(/ despertando/g, '') + ' despertando';
+    nucClass('responde', fase === 2);
   }
 
   /** A sample morning for the browser (?despertar=1|2&n=0..4). */
@@ -1178,7 +1180,8 @@
     manana.on = false; manana.fase = 0;
     if (dz) dz.className = 'ab despierta';
     var html = document.documentElement;
-    html.className = html.className.replace(/ despertando| responde/g, '');
+    html.className = html.className.replace(/ despertando/g, '');
+    nucClass('responde', false);
   }
   /** Calling: every minute «¿Ya despertaste?», louder; after INTENTOS the volume goes back and the screen stays. */
   function mananaLlama() {
@@ -1654,11 +1657,12 @@
     hoja(false);
   }
   /** The core folds away under the sheet and grows back after it. */
-  // On the core itself: a class on <html> restyled all ~950 nodes as the sheet opened (45 ms, trace on the LG 2026-12-17).
-  function hoja(on) { nuc.className = 'ab nucleo' + (on ? ' plegado' : ''); }
-  function pageClass(name, on) {
-    var h = document.documentElement;
-    h.className = h.className.replace(new RegExp(' ' + name + '\\b'), '') + (on ? ' ' + name : '');
+  function hoja(on) { nucClass('plegado', on); }
+  // On the element itself, never on <html>: a class there restyled all ~950 nodes as a panel opened (45 ms, trace on
+  // the LG 2026-12-17).
+  function nucClass(name, on) { toggleClass(nuc, name, on); }
+  function toggleClass(node, name, on) {
+    node.className = node.className.replace(new RegExp(' ' + name + '\\b', 'g'), '') + (on ? ' ' + name : '');
   }
   /** stay: the pointer moved the focus; the sheet keeps still under it (scrolling would slide another tile under it). */
   function showGridFocus(stay) {
@@ -1742,13 +1746,13 @@
     showInFocus();
     entradasOpen = true;
     entradas.className = 'ab entradas abierta';
-    pageClass('fuente', true);   // the headline steps back under the panel
+    toggleClass(ahora, 'fuera', true);   // the headline steps back under the panel
     TV.inputs(function (list) { if (entradasOpen && list) drawEntradas(list); });
   }
   function closeEntradas() {
     entradasOpen = false;
     entradas.className = 'ab entradas';
-    pageClass('fuente', false);
+    toggleClass(ahora, 'fuera', false);
     showFocus();
   }
 

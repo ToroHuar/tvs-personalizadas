@@ -236,7 +236,7 @@ html.aurora #stage { display: none; }
 #aurora .entradas .app.libre .lg { opacity: .55; }
 /* The headline under it steps back while it is open, and comes back slowly after. */
 #aurora.hecho .ahora.sube { -webkit-transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 120ms; transition: opacity 900ms cubic-bezier(.45,.05,.25,1) 120ms; }
-.fuente #aurora.hecho .ahora.sube { opacity: 0; -webkit-transition: opacity 240ms cubic-bezier(.55,0,1,.45); transition: opacity 240ms cubic-bezier(.55,0,1,.45); }
+#aurora.hecho .ahora.sube.fuera { opacity: 0; -webkit-transition: opacity 240ms cubic-bezier(.55,0,1,.45); transition: opacity 240ms cubic-bezier(.55,0,1,.45); }
 
 /* ---------- welcome: out of the black, as on the parents' TV ---------- */
 #aurora .entra { opacity: 0; }
@@ -478,9 +478,9 @@ html.aurora #stage { display: none; }
 /* Answering: the core shrinks to the top-left corner, above the sheet, and speaks from there. */
 .calma #aurora .dia { z-index: 4; }
 .calma #aurora .nucleo { z-index: 5; }
-.responde #aurora .nucleo { -webkit-transform: translate(-736px, -250px) scale(.42); transform: translate(-736px, -250px) scale(.42);
+#aurora .nucleo.responde { -webkit-transform: translate(-736px, -250px) scale(.42); transform: translate(-736px, -250px) scale(.42);
   -webkit-animation: au-a-esquina 1150ms; animation: au-a-esquina 1150ms; }
-.regresa #aurora .nucleo { -webkit-animation: au-al-centro 1250ms; animation: au-al-centro 1250ms; }
+#aurora .nucleo.regresa { -webkit-animation: au-al-centro 1250ms; animation: au-al-centro 1250ms; }
 /* It never slides: it folds into itself where it is, and is born again where it goes. */
 @-webkit-keyframes au-a-esquina {
   0% { opacity: 1; -webkit-transform: none; -webkit-animation-timing-function: cubic-bezier(.55,0,1,.45); }
@@ -673,7 +673,7 @@ html.aurora #stage { display: none; }
 #aurora .despierta .dz-temas i.ya { background: rgba(79,216,255,.55); }
 #aurora .despierta .dz-temas i.on { background: #ffb341; box-shadow: 0 0 10px rgba(255,179,65,.7); }
 /* While calling, the core is the sun coming up: bigger, a little lower. */
-.despertando:not(.responde) #aurora .nucleo { -webkit-transform: translateY(150px) scale(.96); transform: translateY(150px) scale(.96);
+.despertando #aurora .nucleo:not(.responde) { -webkit-transform: translateY(150px) scale(.96); transform: translateY(150px) scale(.96);
   -webkit-transition: -webkit-transform 1600ms cubic-bezier(.22,1,.36,1); transition: transform 1600ms cubic-bezier(.22,1,.36,1); }
 #aurora .dia .curva line.ruta { stroke: #a3c3d8; stroke-dasharray: 2 8; stroke-opacity: .55; stroke-linecap: round; stroke-width: 2; }
 #aurora .up + *, #aurora .dia .mes .su .up { margin-right: 6px; }
