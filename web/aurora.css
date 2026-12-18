@@ -621,6 +621,11 @@ html.aurora #stage { display: none; }
 #aurora .dia .pago .m { margin: 0 16px 0 0; border-color: #d9c18f; }
 #aurora .dia .pago.pronto .m { border-color: #ffb341; }
 #aurora .dia .pago.atrasado .m { background: #ff5a66; border-color: #ff5a66; }
+#aurora .dia .pago.urgente .m { border-color: #ff5a66; -webkit-animation: urge 1.6s ease-in-out infinite; animation: urge 1.6s ease-in-out infinite; }
+#aurora .dia .pago.urgente .cuando, #aurora .dia .pago.atrasado .cuando { color: #ff8a92; }
+#aurora .tarjeta.t-urge .k { -webkit-animation: urgeTarjeta 2.4s ease-in-out infinite; animation: urgeTarjeta 2.4s ease-in-out infinite; }
+@-webkit-keyframes urge { 50% { opacity: .35; -webkit-transform: scale(.82); } } @keyframes urge { 50% { opacity: .35; transform: scale(.82); } }
+@-webkit-keyframes urgeTarjeta { 50% { opacity: .45; } } @keyframes urgeTarjeta { 50% { opacity: .45; } }
 #aurora .dia .pago.pagado { opacity: .5; }
 #aurora .dia .pago.pagado .m { background: #5cf2c2; border-color: #5cf2c2; }
 #aurora .dia .pago .ti { -webkit-flex: 1; flex: 1; font-size: 22px; }
@@ -655,6 +660,8 @@ html.aurora #stage { display: none; }
 #aurora .despierta.f2 .dz-llama { opacity: 1; -webkit-transform: translate(560px, -40px) scale(.42); transform: translate(560px, -40px) scale(.42); }
 #aurora .despierta.f2 .dz-pide { opacity: 0; -webkit-animation: none; animation: none; }
 #aurora .despierta .dz-tema { font-family: Michroma, sans-serif; font-size: 18px; letter-spacing: .24em; text-transform: uppercase; color: #ffb341; }
+#aurora .despierta .dz-tema.urge { color: #ff5a66; -webkit-animation: urgeTarjeta 2.4s ease-in-out infinite; animation: urgeTarjeta 2.4s ease-in-out infinite; }
+#aurora .despierta .dz-ficha .pagos .t em { color: #ff8a92; }
 #aurora .despierta .dz-frase { font-size: 64px; font-weight: 200; line-height: 1.18; color: rgba(228,245,255,.38); margin-top: 22px; }
 #aurora .despierta .dz-frase .dicho { color: #f6fcff; text-shadow: 0 0 30px rgba(79,216,255,.35); }
 #aurora .despierta .dz-ficha { margin-top: 56px; }

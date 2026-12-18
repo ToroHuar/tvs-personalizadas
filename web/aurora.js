@@ -518,7 +518,10 @@
     var out = [], largo = 0, g;
     for (g = 0; g < grupos.length; g++) largo = Math.max(largo, grupos[g].length);
     for (var k = 0; k < largo; k++) for (g = 0; g < grupos.length; g++) if (k < grupos[g].length) out.push(grupos[g][k]);
-    return out;
+    // a payment that is late or days away comes first, so it's the first thing he sees
+    var primero = [], resto = [];
+    for (k = 0; k < out.length; k++) (/ t-urge/.test(out[k].cls) ? primero : resto).push(out[k]);
+    return primero.concat(resto);
   }
 
   // MARK: - His room: body, money and growth (2026-12-17)
@@ -585,8 +588,9 @@
     var pg = (m && m.pagos) || [];
     for (i = 0; i < pg.length && plata.length < 3; i++) {
       if (pg[i].estado === 'pagado') continue;
-      plata.push({key: 'dp' + pg[i].ti, cls: 't-dinero' + (pg[i].estado === 'atrasado' ? ' t-hoy' : ''), html: '<div class="k">' +
-          (pg[i].estado === 'atrasado' ? 'Pago atrasado' : pg[i].estado === 'pronto' ? 'Pago pronto' : 'Próximo pago') + '</div><div class="ti">' +
+      var urge = pg[i].estado === 'atrasado' || pg[i].estado === 'urgente';
+      plata.push({key: 'dp' + pg[i].ti, cls: 't-dinero' + (urge ? ' t-hoy t-urge' : ''), html: '<div class="k">' +
+          (pg[i].estado === 'atrasado' ? 'Pago atrasado · págalo hoy' : urge ? 'No te olvides · ' + faltan(pg[i].dias).toLowerCase() : pg[i].estado === 'pronto' ? 'Pago pronto' : 'Próximo pago') + '</div><div class="ti">' +
           esc(pg[i].ti) + '</div><div class="su">vence ' + esc(pg[i].cuando) + '</div>'});
     }
     if (c && c.ypp) {
@@ -722,7 +726,7 @@
       // The first two at once, under the welcome's fade (the side layers fade in with it).
       turnar(ROT.lados[0]);
       turnar(ROT.lados[1]);
-    } else if (nueva && welcomed) {
+    } else if (nueva && welcomed && ROT.lados[0].key !== ROT.list[0].key) {   // (already there: leave it)
       ROT.i = 0;
       turnar(ROT.lados[0]);
       ROT.turno = 1;
@@ -943,7 +947,8 @@
     }
     var pg = (m && m.pagos) || [];
     for (i = 0; i < pg.length && i < 3; i++) {
-      h += '<div class="pago ' + esc(pg[i].estado) + '"><span class="m"></span><span class="ti">' + esc(pg[i].ti) + '</span><span class="cuando">' + esc(pg[i].cuando) + '</span></div>';
+      h += '<div class="pago ' + esc(pg[i].estado) + '"><span class="m"></span><span class="ti">' + esc(pg[i].ti) + '</span><span class="cuando">' +
+          (pg[i].estado === 'urgente' ? faltan(pg[i].dias).toLowerCase() + ' · ' : pg[i].estado === 'atrasado' ? 'atrasado · ' : '') + esc(pg[i].cuando) + '</span></div>';
     }
     if (m && m.suscripciones) h += '<div class="su subs">' + m.suscripciones + ' suscripciones activas</div>';
     return h + '</div>';
@@ -1025,6 +1030,7 @@
     var t = plan.temas[n] || plan.temas[0], dots = '';
     for (var i = 0; i < plan.temas.length; i++) dots += '<i class="' + (i < n ? 'ya' : i === n ? 'on' : '') + '"></i>';
     dz.querySelector('.dz-tema').textContent = t.tema;
+    dz.querySelector('.dz-tema').className = 'dz-tema' + (t.urge ? ' urge' : '');
     dz.querySelector('.dz-frase').innerHTML = t.frase;
     dz.querySelector('.dz-ficha').innerHTML = t.ficha || '';
     dz.querySelector('.dz-temas').innerHTML = dots;
@@ -1089,6 +1095,7 @@
 
   var DIA_LARGO = {lun: 'lunes', mar: 'martes', 'mié': 'miércoles', jue: 'jueves', vie: 'viernes', 'sáb': 'sábado', dom: 'domingo'};
   /** «dom 20» → «domingo 20», as it is said. */
+  function faltan(n) { return n <= 0 ? 'Es hoy' : n === 1 ? 'Es mañana' : 'Faltan ' + n + ' días'; }
   function diaEntero(t) { var w = String(t || '').split(' '); if (DIA_LARGO[w[0]]) w[0] = DIA_LARGO[w[0]]; return w.join(' '); }
   /** What she tells him, from the feed and the day's forecast: [{tema, partes: [sentence], ficha}]. */
   function mananaDe(d, wx) {
@@ -1138,11 +1145,24 @@
         '<div class="curso">' + barra(avancePeso(sa.peso), 'b-salud') + '<div class="leyenda"><span>' + avancePeso(sa.peso) + ' % del camino</span><span>' +
         esc(sa.peso.metaFecha || '') + '</span></div></div><div class="t">' + kg(sa.peso.meta) + '<em>meta</em></div></div>'});
     }
-    // For today: what Baton says is his, and a payment that is close (never an amount).
+    // Payments that are late or 3 days away get their own subject, right after the weather, and Aurora insists
+    // (he asked for it «more aggressively», 17-12). Never an amount.
+    var pg = (d.dinero && d.dinero.pagos) || [], ojo = [], fichaPago = '';
+    for (i = 0; i < pg.length; i++) {
+      if (pg[i].estado !== 'atrasado' && pg[i].estado !== 'urgente') continue;
+      var cual = pg[i].ti.toLowerCase();
+      ojo.push(pg[i].estado === 'atrasado' ? 'Ojo: ' + cual + ' ya está atrasado. Págalo hoy, no lo dejes más.' :
+          'El ' + diaEntero(pg[i].cuando) + ' vence ' + cual + '. ' + faltan(pg[i].dias) + ', no te olvides de pagarlo.');
+      fichaPago += '<div class="t">' + (pg[i].estado === 'atrasado' ? '!' : pg[i].dias) + '<em>' + esc(pg[i].estado === 'atrasado' ? 'atrasado' : pg[i].dias === 1 ? 'día' : 'días') + ' · ' + esc(pg[i].ti) + '</em></div>';
+    }
+    if (ojo.length) {
+      ojo.unshift('Oye, ToroHuar, esto es importante.');
+      temas.splice(wx && wx.daily && wx.current ? 1 : 0, 0, {tema: 'No te olvides', urge: true, partes: ojo, ficha: '<div class="clima pagos">' + fichaPago + '</div>'});
+    }
+    // For today: what Baton says is his, and a payment within the week (never an amount).
     s = [];
     if (d.dice) s.push(limpio(d.dice));
-    var pg = (d.dinero && d.dinero.pagos) || [];
-    for (i = 0; i < pg.length; i++) if (pg[i].estado === 'atrasado' || pg[i].estado === 'pronto') { s.push((pg[i].estado === 'atrasado' ? 'Ojo, ' : 'Y recuerda: ') + pg[i].ti.toLowerCase() + (pg[i].estado === 'atrasado' ? ' está atrasado.' : ' vence el ' + diaEntero(pg[i].cuando) + '.')); break; }
+    for (i = 0; i < pg.length; i++) if (pg[i].estado === 'pronto') { s.push('Y recuerda: ' + pg[i].ti.toLowerCase() + ' vence el ' + diaEntero(pg[i].cuando) + '.'); break; }
     if (s.length) temas.push({tema: 'Para hoy', partes: s});
     return {temas: temas};
   }
