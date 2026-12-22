@@ -55,7 +55,7 @@ public class AuroraActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        despertar = getIntent().getBooleanExtra("despertar", false);
+        despertar = Despertar.calls(getIntent());
         if (Build.VERSION.SDK_INT >= 27) {   // the alarm brings it over a sleeping screen
             setTurnScreenOn(true);
             setShowWhenLocked(true);
@@ -92,7 +92,7 @@ public class AuroraActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent.getBooleanExtra("despertar", false)) {
+        if (Despertar.calls(intent)) {
             despertar = true;
             web.evaluateJavascript("window.AuroraDespierta&&AuroraDespierta()", null);
         }

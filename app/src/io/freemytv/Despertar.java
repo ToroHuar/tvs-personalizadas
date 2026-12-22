@@ -18,7 +18,19 @@ import java.util.Calendar;
 final class Despertar {
     static final String ACTION = HomeMode.PKG + ".DESPERTAR";
 
+    /** When the alarm opened Aurora (ms), in the intent that opens it: see {@link #calls}. */
+    private static final String AT = "despertarA";
+
     private Despertar() {}
+
+    /**
+     * Whether this intent is the alarm going off now. Android keeps the intent that opened Aurora and hands it over
+     * again when it brings her back after closing her to free memory: hours later that isn't the alarm (2026-12-22,
+     * Home called him at 17:20).
+     */
+    static boolean calls(Intent i) {
+        return Math.abs(System.currentTimeMillis() - i.getLongExtra(AT, 0)) < 120_000;
+    }
 
     /** Minutes after midnight of aurora_alarm, or -1 without one. */
     static int minutes() {
@@ -59,7 +71,7 @@ final class Despertar {
     }
 
     /**
-     * The alarm went off (off the main thread): the screen on, Aurora in front with `despertar`, and the next alarm.
+     * The alarm went off (off the main thread): the screen on, Aurora in front calling him, and the next alarm.
      * Through the TV's own ADB, like the rest of Free My TV: a shell can turn the screen on and start an activity from
      * the background on every Android version; the wake lock is the fallback for the screen.
      */
@@ -73,7 +85,8 @@ final class Despertar {
                     | PowerManager.ON_AFTER_RELEASE, "freemytv:despertar");
             lock.acquire(15_000);
         }
-        String open = "am start -n " + c.getPackageName() + "/io.freemytv.AuroraActivity --ez despertar true";
+        long now = System.currentTimeMillis();
+        String open = "am start -n " + c.getPackageName() + "/io.freemytv.AuroraActivity --el " + AT + " " + now;
         try (Adb adb = Adb.connect(c, 10_000, null)) {
             adb.shell("input keyevent KEYCODE_WAKEUP");
             adb.shell(open);
@@ -81,7 +94,7 @@ final class Despertar {
         } catch (IOException e) {
             AppLog.w("despertar: no ADB (" + e.getMessage() + "), opening Aurora from the app");
             try {
-                c.startActivity(new Intent(c, AuroraActivity.class).putExtra("despertar", true)
+                c.startActivity(new Intent(c, AuroraActivity.class).putExtra(AT, now)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (RuntimeException e2) {
                 AppLog.w("despertar: " + e2);
