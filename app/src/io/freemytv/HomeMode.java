@@ -39,11 +39,11 @@ final class HomeMode {
     static final String PKG = "io.freemytv";
     static final String HOME_ACTIVITY = PKG + "/" + PKG + ".HomeActivity";
     static final String SETTINGS_ACTIVITY = PKG + "/" + PKG + ".SettingsActivity";
-    /** Our screensaver: on Android 11 to 12L the copy that runs in the main process (ScreensaverAlone, #10). */
+    /** Our screensaver: on Android 11 to 12L the copy that runs in the main process (ScreensaverAlone, #10). Lima: Aurora's. */
     private static final boolean DREAM_ALONE = Build.VERSION.SDK_INT >= 30 && Build.VERSION.SDK_INT <= 32;
-    static final String DREAM = PKG + "/" + PKG + (DREAM_ALONE ? ".ScreensaverAlone" : ".Screensaver");
+    static final String DREAM = PKG + "/" + PKG + (Config.AURORA ? ".AuroraDream" : DREAM_ALONE ? ".ScreensaverAlone" : ".Screensaver");
     /** The other copy: an update (ours or the TV's) moves the setting from it, without a notice. */
-    private static final String OTHER_DREAM = PKG + "/" + PKG + (DREAM_ALONE ? ".Screensaver" : ".ScreensaverAlone");
+    private static final String OTHER_DREAM = PKG + "/" + PKG + (Config.AURORA || DREAM_ALONE ? ".Screensaver" : ".ScreensaverAlone");
     static final String FREE = "free", ORIGINAL = "original";
 
     /**

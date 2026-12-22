@@ -2,6 +2,7 @@ package io.freemytv;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -62,11 +63,22 @@ public class AuroraActivity extends Activity {
         }
         voz = new AuroraVoz(this, this::spoke);
         Despertar.schedule(this);
-        web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
+        web = page(this);
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
         web.setDefaultFocusHighlightEnabled(false);   // Android's 1 px orange frame around the focused view
+        web.addJavascriptInterface(new Bridge(this), "FmtvAndroid");
+        setContentView(web);
+        web.requestFocus();
+        web.loadUrl(PAGE);
+    }
+
+    static final String PAGE = "file:///android_asset/aurora/index.html";
+
+    /** A WebView ready for Aurora's page, here and in the screensaver (AuroraDream). */
+    static WebView page(Context c) {
+        WebView web = new WebView(c);
+        web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);   // the last feed and the row, for the next start
@@ -79,12 +91,9 @@ public class AuroraActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         web.setWebViewClient(new Stay());
         web.setWebChromeClient(new Console());
-        web.addJavascriptInterface(new Bridge(this), "FmtvAndroid");
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        setContentView(web);
-        web.requestFocus();
-        web.loadUrl("file:///android_asset/aurora/index.html");
+        return web;
     }
 
     /** The alarm while Aurora is already open: the page starts calling him now. */

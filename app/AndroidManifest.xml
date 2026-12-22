@@ -242,6 +242,20 @@
             </intent-filter>
         </service>
 
+        <!-- Lima: Aurora's panels, big, as the TV's screensaver. In :aurora: two processes can't share a WebView's data. -->
+        <service
+            android:name=".AuroraDream"
+            android:process=":aurora"
+            android:enabled="@bool/aurora"
+            android:exported="true"
+            android:label="Aurora"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- The switches, as background jobs in the main process. -->
         <service
             android:name=".ModeJob"

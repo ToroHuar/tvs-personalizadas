@@ -620,7 +620,7 @@
   var ALTOS = [-104, -36, 36, 112];       // where a card can grow, from the middle of its side (px)
 
   function lado(e, izq) {
-    var L = {izq: izq, cards: [], on: 0, alto: izq ? 0 : 3, key: '', cls: '', ocupado: false};
+    var L = {izq: izq, altos: ALTOS, cards: [], on: 0, alto: izq ? 0 : 3, key: '', cls: '', ocupado: false};
     for (var i = 0; i < 2; i++) {
       var c = el('div', 'tarjeta', e);
       el('div', 'fondo', c);
@@ -636,7 +636,7 @@
   }
   /** Drawn into the core: it shrinks towards the core's side and its height, faster as it goes, and goes out. */
   function absorber(L) {
-    var c = L.cards[L.on], y = ALTOS[L.alto];
+    var c = L.cards[L.on], y = L.altos[L.alto];
     c.className = 'tarjeta va ' + L.cls;   // it keeps its colours while it goes
     xf(c, L.izq ? 70 : -70, Math.round(y * 0.35), 0.12, 0);
   }
@@ -644,17 +644,17 @@
   function crecer(L, t) {
     var c = L.cards[L.on], prev = L.alto, a;
     // somewhere clearly else on its side, so the one coming and the one going hardly cross
-    do { a = Math.floor(Math.random() * ALTOS.length); } while (Math.abs(a - prev) < 2);
+    do { a = Math.floor(Math.random() * L.altos.length); } while (Math.abs(a - prev) < 2);
     L.alto = a;
     L.key = t.key;
     L.cls = t.cls;
     L.ocupado = false;
     c.className = 'tarjeta';   // no transition while it is set small, out of sight
     c.lastChild.innerHTML = t.html;
-    xf(c, L.izq ? 36 : -36, ALTOS[a], 0.5, 0);
+    xf(c, L.izq ? 36 : -36, L.altos[a], 0.5, 0);
     requestAnimationFrame(function () { requestAnimationFrame(function () {
       c.className = 'tarjeta ve ' + t.cls;
-      xf(c, 0, ALTOS[a], 1, 1);
+      xf(c, 0, L.altos[a], 1, 1);
     }); });
   }
   function siguiente(otra) {
@@ -669,7 +669,9 @@
   function turnar(L) {
     if (L.ocupado) return;   // still changing: one change at a time per side
     var t = siguiente(ROT.lados[L.izq ? 1 : 0].key);
-    if (!t) return;
+    if (t) cambiar(L, t);
+  }
+  function cambiar(L, t) {
     L.ocupado = true;
     if (L.key) absorber(L);
     L.on = 1 - L.on;
@@ -678,7 +680,7 @@
   }
   function rotaOk() {
     return / ?listo/.test(root.className) && !/quieto|dormido/.test(root.className) && !diaOpen && !document.hidden &&
-        !sheetOpen && !/ responde\b/.test(nuc.className);
+        !reposo.on && !sheetOpen && !/ responde\b/.test(nuc.className);
   }
   function rotar() {
     if (!rotaOk() || ROT.list.length < 2) return;
@@ -693,6 +695,7 @@
     ladoI = el('div', 'ab lado lado-i', root);
     ladoD = el('div', 'ab lado lado-d', root);
     ROT.lados = [lado(ladoI, true), lado(ladoD, false)];
+    if (REPOSO_MS || SOLO_REPOSO) { reposo.caja = el('div', 'ab gran', root); reposo.L = lado(reposo.caja, false); reposo.L.altos = [-9, -3, 3, 9]; }
     buildDia();
   }
 
@@ -738,6 +741,82 @@
     else if (welcomed && n.length && n[0].ti !== ROT.prevN) onda(VERDE);
     ROT.prevN = n.length ? n[0].ti : '';
     renderDia(d);
+    if (reposo.on && !reposo.L.key) grande1();   // it was waiting for the numbers
+  }
+
+  // MARK: - Standing still: the same panels, big
+  //
+  // Nobody has touched the remote for a while (aurora_reposo, minutes; Tony, 2026-12-22: «que las redes salgan más
+  // grandes, todos los paneles»): the row, the headline and the small cards step back, the core is born again at the
+  // left, small, and the panels come out of it one at a time, 2.7 times bigger, his networks first. Any key brings the
+  // home back. The TV's own screensaver (AuroraDream.java) opens the page straight here, with ?reposo=ya.
+
+  var SOLO_REPOSO = Q.reposo === 'ya';
+  var REPOSO_MS = (+Q.reposo || (+C.auroraReposo || 0) * 60) * 1000;   // 0: never; ?reposo=<seconds> in a browser
+  var REPOSO_CADA = 11000;
+  var reposo = {on: false, caja: null, L: null, i: 0, timer: 0, paso: 0, tocado: Date.now()};
+
+  /** The panels in the order they come out: networks, their growth, itch, videos; then the rest as in the turns. */
+  function panelesGrandes() {
+    var orden = [/^r/, /^c/, /^i/, /^v/], porTipo = [[], [], [], [], []], t = titulares(feed || {}), i, g;
+    for (i = 0; i < ROT.list.length; i++) {
+      for (g = 0; g < orden.length && !orden[g].test(ROT.list[i].key); g++) {}
+      porTipo[g].push(ROT.list[i]);
+    }
+    for (i = 0; i < t.length; i++) porTipo[4].push({key: 'n' + t[i].ti, cls: 't-noti', html: noticiaHTML(t[i])});
+    return [].concat.apply([], porTipo);
+  }
+  function grande1() {
+    var l = panelesGrandes();
+    if (!l.length || reposo.L.ocupado) return;
+    reposo.i = reposo.i % l.length;
+    cambiar(reposo.L, l[reposo.i++]);
+  }
+  /** The core folds where it is and is born again in its other place: it never slides. */
+  function nucleoReposa(on) {
+    clearTimeout(reposo.paso);
+    nucClass('plegado', true);
+    reposo.paso = setTimeout(function () {
+      nucClass('salta', true);
+      nucClass('reposa', on);
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        nucClass('salta', false);
+        nucClass('plegado', sheetOpen);
+      }); });
+    }, 400);
+  }
+  function reposar(on) {
+    if (reposo.on === on) return;
+    reposo.on = on;
+    reposo.tocado = Date.now();
+    clearInterval(reposo.timer);
+    var aparte = [luz, cab, ahora, ladoI, ladoD, fila, cap];
+    for (var i = 0; i < aparte.length; i++) toggleClass(aparte[i], 'aparte', on);
+    nucleoReposa(on);
+    toggleClass(reposo.caja, 've', on);
+    if (!on) {
+      // Emptied once it has faded, so the next time starts by its first panel.
+      setTimeout(function () { if (!reposo.on) { reposo.L.cards[reposo.L.on].className = 'tarjeta'; reposo.L.cards[reposo.L.on].style.opacity = 0; reposo.L.key = ''; } }, 700);
+      return;
+    }
+    if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
+    if (diaOpen) openDia(false);
+    reposo.i = 0;
+    reposo.L.key = '';
+    setTimeout(function () { if (reposo.on && !reposo.L.key) grande1(); }, 900);   // out of the core, once it is there
+    reposo.timer = setInterval(function () { if (!document.hidden) grande1(); }, REPOSO_CADA);
+  }
+  /** Someone is there. True when it was standing still: that key only brings the home back. */
+  function despierto() {
+    reposo.tocado = Date.now();
+    if (!reposo.on || SOLO_REPOSO) return false;
+    reposar(false);
+    return true;
+  }
+  function mirarReposo() {
+    if (!REPOSO_MS || reposo.on || !welcomed || armed || blurred || manana.on || document.hidden) return;
+    if (Date.now() - reposo.tocado >= REPOSO_MS) reposar(true);
   }
 
   // MARK: - Aurora alive
@@ -808,6 +887,7 @@
     ondas.push(o);
   }
   function onda(c, delay) {
+    if (reposo.on) return;   // the core isn't where they come from
     var o = ondas[ondaI];
     ondaI = (ondaI + 1) % ondas.length;
     setTimeout(function () {
@@ -1239,6 +1319,7 @@
   /** The alarm: the finished home under her, then she calls. */
   function despiertaReal() {
     if (SALA || manana.on) return;
+    despierto();
     callar();
     var A = andro('volumen');
     manana.on = true; manana.fase = 1; manana.intento = 0; manana.n = 0; manana.parte = 0; manana.wx = null;
@@ -1876,6 +1957,7 @@
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (tono.mudo) sound(true);   // someone is at the remote
     wake();
+    if (despierto()) { e.preventDefault(); return; }
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
       var was = gfocus;
@@ -1931,7 +2013,7 @@
     for (var i = 0; t && i < list.length; i++) if (list[i].el === t) return i;
     return -1;
   }
-  root.addEventListener('mousemove', wake);
+  root.addEventListener('mousemove', function () { wake(); despierto(); });
   root.addEventListener('mouseover', function (e) {
     var t = tileAt(e.target), i;
     if (!t) return;
@@ -1942,6 +2024,7 @@
   root.addEventListener('click', function (e) {
     if (Date.now() - okKey < 400) return;
     clicked = Date.now();
+    if (despierto()) return;
     if (blurred) { blurred = false; if (welcomed) settle(); }
     if (armed && !wanted) { wanted = true; cue(); return; }   // waiting in the black: the first click only wakes it
     var t = tileAt(e.target), i;
@@ -2286,6 +2369,7 @@
   // turns on) only redraws it when something changed.
   var APPS_KEY = 'aurora.apps', shown = '';
   function apps(cached) {
+    if (SOLO_REPOSO) return;   // the screensaver shows no row, and has no list of its own to keep
     if (cached) {
       try {
         var c = JSON.parse(localStorage.getItem(APPS_KEY) || 'null');
@@ -2308,6 +2392,7 @@
   var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
     vlog('visibilidad');
+    despierto();   // covered or back: the home, as he left it
     if (welcomed) settle();
     if (document.hidden) {
       hiddenAt = Date.now();
@@ -2364,13 +2449,14 @@
     apps(true);
     loadWeather();
     if (CALMA) startVoice();
-    setInterval(function () { if (!document.hidden) tick(); }, 1000);
+    setInterval(function () { if (!document.hidden) { tick(); mirarReposo(); } }, 1000);
     setInterval(function () { if (!document.hidden) loadFeed(); }, EVERY);
     setInterval(function () { if (!document.hidden) loadWeather(); }, 15 * 60000);
     root.className = 'quieto dormido';
     loadVoice();
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
+    if (SOLO_REPOSO) { appear(); reposar(true); return; }   // the TV's screensaver
     if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
     cue();
     if (Q.despertar === 'real') despiertaReal(); else window.AuroraDespierta();   // opened by the room's alarm
