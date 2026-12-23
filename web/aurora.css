@@ -16,8 +16,8 @@
 
 html.aurora, html.aurora body { background: #000; margin: 0; overflow: hidden; }
 html.aurora #stage { display: none; }
-/* The WebView of Android TV framed the whole screen in 1 px of orange: the page itself has the focus. */
-html.aurora, html.aurora body { outline: none !important; }
+/* The WebView of Android TV frames whatever has the focus in 1 px of orange, here the whole screen. Aurora draws its own. */
+html.aurora, html.aurora * { outline: none !important; }
 
 #aurora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000;
   font-family: Saira, sans-serif; color: #e4f5ff; -webkit-font-smoothing: antialiased;

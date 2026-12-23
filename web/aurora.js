@@ -299,14 +299,14 @@
   function greeting(h) { return h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches'; }
 
   // The greeting changes each time the TV is turned on: mostly the hour's, now and then a welcome, and the name he goes
-  // by (Toro, Tony, ToroHuar), never the same twice in a row.
+  // by (Toro, Tony, ToroHuar), never the same twice in a row. In the room, always the hour's (Tony, 2026-12-22).
   var NOMBRES = ['Toro', 'Tony', 'ToroHuar'];
   var forma = CALMA ? pickGreeting() : {hora: true, n: 'ToroHuar'};
   function pickGreeting() {
     var last = '', f, tries = 0;
     try { last = localStorage.getItem('aurora.saludo') || ''; } catch (e) {}
     do {
-      f = {hora: Math.random() < 0.7, n: NOMBRES[Math.floor(Math.random() * NOMBRES.length)]};
+      f = {hora: !SALA || Math.random() < 0.7, n: NOMBRES[Math.floor(Math.random() * NOMBRES.length)]};
     } while (f.hora + f.n === last && ++tries < 8);
     try { localStorage.setItem('aurora.saludo', f.hora + f.n); } catch (e) {}
     return f;
@@ -2242,11 +2242,20 @@
   }
   function cue() {
     if (!ready || !armed || !wanted || document.hidden || manana.on) return;   // the alarm has its own voice
+    var falta = alarmaLlega();
+    if (falta) { setTimeout(cue, falta); return; }
     if (!seen) { watchFrames(); return; }
     armed = wanted = false;
     loadVoice();
     welcome();
     wake(20000);   // the welcome itself takes seconds before anyone moves
+  }
+  /** The room's alarm lights the screen up to 10 s before it opens Aurora calling (Despertar.fire): in its first half
+   *  minute the welcome waits, so she doesn't greet over it. The ms left, 0 the rest of the day. */
+  function alarmaLlega() {
+    var m = /^(\d\d?):(\d\d)$/.exec(C.auroraAlarm || ''), d = new Date();
+    var va = m && !SALA ? d.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2]).getTime() : -1;
+    return va >= 0 && va < 30000 ? 30000 - va : 0;
   }
   /** Back to black, as before the first welcome, and ready for the next one: nothing moves, nothing sounds. */
   function arm() {
@@ -2336,6 +2345,16 @@
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
     return false;
   }
+
+  // The room's TV sees its own screen go off and on (AuroraActivity), so it needs no watcher. Off: the black, ready for
+  // the next welcome. On: she greets. While the alarm is calling, nothing changes.
+  window.AuroraApaga = function () {
+    if (manana.on) return;
+    if (!armed) arm();
+    wanted = false;
+    sound(false);
+  };
+  window.AuroraSaluda = function () { if (!manana.on) opened({aurora: 'saludo'}); };
 
   function refresh() {
     clearTimeout(refreshT);
@@ -2457,7 +2476,11 @@
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
     if (SOLO_REPOSO) { appear(); reposar(true); return; }   // the TV's screensaver
-    if (launchParams().aurora === 'vuelve') { appear(); return; }   // started again on coming back from an app
+    if (Q.vuelve || launchParams().aurora === 'vuelve') {   // started again on coming back from an app
+      appear();
+      window.AuroraDespierta();
+      return;
+    }
     cue();
     if (Q.despertar === 'real') despiertaReal(); else window.AuroraDespierta();   // opened by the room's alarm
     if (Q.despertar && Q.despertar !== 'real' && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));

@@ -2,8 +2,11 @@ package io.freemytv;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -14,6 +17,9 @@ import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
@@ -51,6 +57,30 @@ public class AuroraActivity extends Activity {
     /** The room's alarm opened it (Despertar): the page asks once, FmtvAndroid.despertar(). */
     private volatile boolean despertar;
     private AuroraVoz voz;
+    /** The TV was turned on and Aurora hasn't greeted yet: she does as soon as she is in front, once. */
+    private boolean greet;
+    /** The screen went off and its coming on hasn't been heard. */
+    private boolean off;
+    private boolean resumed;
+    /**
+     * The TV turned off and on. Android keeps Aurora alive through standby, so the page doesn't start again and can't
+     * tell by itself. Behind another app the process is frozen and only the last of the two arrives, on waking up:
+     * "on" without its "off" counts too; after an "off" already greeted for in onResume, it doesn't.
+     */
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                off = greet = true;
+                getPreferences(MODE_PRIVATE).edit().remove(GREETED).apply();
+                web.evaluateJavascript("window.AuroraApaga&&AuroraApaga()", null);
+            } else {
+                if (!off) greet = true;
+                off = false;
+                greet();
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -70,7 +100,40 @@ public class AuroraActivity extends Activity {
         web.addJavascriptInterface(new Bridge(this), "FmtvAndroid");
         setContentView(web);
         web.requestFocus();
-        web.loadUrl(PAGE);
+        // Closed to free memory and opened again without the TV having been off: the finished home, no welcome.
+        SharedPreferences p = getPreferences(MODE_PRIVATE);
+        boolean back = p.getInt(BOOT, -1) == boot() && Math.abs(asleep() - p.getLong(GREETED, -10_000)) < 1000;
+        AppLog.w("aurora: starts, " + (back ? "back" : "greeting"));
+        web.loadUrl(back ? PAGE + "?vuelve=1" : PAGE);
+        greeted();
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screen, f);   // only the system sends these
+    }
+
+    /** At the last welcome: which boot it was, and asleep(). */
+    private static final String BOOT = "arranque", GREETED = "saludo";
+
+    private int boot() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+    }
+
+    /** How long the TV has slept since it booted (ms). It sleeps only turned off: unchanged = not turned off since. */
+    private static long asleep() {
+        return SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+    }
+
+    private void greeted() {
+        getPreferences(MODE_PRIVATE).edit().putInt(BOOT, boot()).putLong(GREETED, asleep()).apply();
+    }
+
+    /** Greets for the TV coming on, if it is owed and Aurora is in front with the screen on. */
+    private void greet() {
+        if (!greet || !resumed || !getSystemService(PowerManager.class).isInteractive()) return;
+        greet = false;
+        greeted();
+        AppLog.w("aurora: TV on, greeting");
+        web.evaluateJavascript("window.AuroraSaluda&&AuroraSaluda()", null);
     }
 
     static final String PAGE = "file:///android_asset/aurora/index.html";
@@ -120,10 +183,13 @@ public class AuroraActivity extends Activity {
         web.onResume();
         web.resumeTimers();
         web.requestFocus();
+        resumed = true;
+        greet();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
         // The page hears visibilitychange and goes quiet; timers stop so it costs nothing behind another app.
         web.onPause();
         super.onPause();
@@ -137,6 +203,7 @@ public class AuroraActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterReceiver(screen);
         work.shutdownNow();
         voz.close();
         web.destroy();
