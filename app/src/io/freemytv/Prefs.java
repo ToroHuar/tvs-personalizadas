@@ -34,6 +34,8 @@ final class Prefs {
     static final int KEY_STEM_NETFLIX = KeyEvent.KEYCODE_STEM_1;
     /** KTC's (NextStar) Tabii button: BUTTON_8, which the TV hands to its hot-key receiver (its log: "keycode = 195"). */
     static final int KEY_KTC_TABII = KeyEvent.KEYCODE_BUTTON_8;
+    /** The gear of the JVC made by KTC (KtcRemote). */
+    static final int KEY_KTC_SETTINGS = KeyEvent.KEYCODE_FOCUS;
     /** Xiaomi's Mi button: BUTTON_4, which the TV hands to its GlobalKeyReceiver for PatchWall (its log: "keyCode = 191"). */
     static final int KEY_MI = KeyEvent.KEYCODE_BUTTON_4;
     /** Xiaomi's PatchWall button: BUTTON_5, which the TV hands to the same receiver to open PatchWall (its log: "192"). */
@@ -123,6 +125,7 @@ final class Prefs {
             ? new int[] {KEY_SONY_CORE, KEY_SONY_NETFLIX, KEY_SONY_DISNEY, KEY_SONY_PRIME, KEY_SONY_YOUTUBE, KEY_SONY_CRUNCHYROLL,
                     KEY_SONY_PLAY, KEY_SONY_LIV, KEY_SONY_SETTINGS}
             : RemoteKeys.STEM_NETFLIX ? new int[] {KEY_STEM_NETFLIX}
+            : RemoteKeys.KTC_JVC ? new int[] {KEY_KTC_TABII, KEY_KTC_SETTINGS}
             : RemoteKeys.KTC ? new int[] {KEY_KTC_TABII}
             : RemoteKeys.XIAOMI_PATCHWALL_ONLY ? new int[] {KEY_XIAOMI_PATCHWALL}
             : RemoteKeys.XIAOMI_AFKR0 ? new int[] {KEY_XIAOMI_PATCHWALL, KEY_XIAOMI_NETFLIX, KEY_XIAOMI_PRIME,
@@ -543,6 +546,7 @@ final class Prefs {
             if (keyCode == KEY_JVC_SHORTCUT) return TV_SHORTCUTS;
             return keyCode == KEY_JVC_SETTINGS ? QUICK_SETTINGS : "";
         }
+        if (RemoteKeys.KTC_JVC) return keyCode == KEY_KTC_SETTINGS ? QUICK_PANEL : "";
         if (RemoteKeys.SONY) {
             if (!sonyGoogleTv()) return "";   // "Sony default": Sony's own receiver opens it
             switch (keyCode) {

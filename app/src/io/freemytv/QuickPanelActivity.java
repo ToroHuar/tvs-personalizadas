@@ -25,14 +25,15 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeProvider;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The quick settings panel a TCL remote's Settings button can open in Free My TV mode (a Remote Buttons choice; TV
  * Settings is the default), over whatever is playing (Google TV's
  * own panel lives in its home app, which is off in our mode): the time, and tiles for the inputs, the TV's picture and
- * sound panels, network, remotes and accessories, accessibility and all settings. Each tile opens the TV's own screen;
- * Inputs lists them right here. Back, or the Settings button again, closes it.
+ * sound panels, the sleep timer (first), network, remotes and accessories, accessibility and all settings. Each tile opens the TV's own screen;
+ * Inputs and the sleep timer list their choices right here. Back, or the Settings button again, closes it.
  * Drawn as liquid glass: TVs turn window blur off (and video plays on its own plane, under any blur), so the glass is
  * painted, nearly opaque so it reads over anything: the home screen's look (white with dark ink by day, smoked with
  * white ink at night, Settings > Theme), faint light inside, bright rims, and one focus lens that flows between the tiles.
@@ -40,7 +41,8 @@ import java.util.List;
 public class QuickPanelActivity extends Activity {
     /** A tile: its label, icon, accent color and the screens it may open, the first one the TV has wins. */
     private static final class Tile {
-        final String label, symbol;
+        String label;   // the sleep timer's says the time left
+        final String symbol;
         final int color;
         final Intent[] intents;
 
@@ -53,7 +55,39 @@ public class QuickPanelActivity extends Activity {
     }
 
     private static final String TV_SETTINGS = "com.android.tv.settings";
-    private static final int INPUTS = 0;
+    private static final int SLEEP = 0, INPUTS = 1;
+    /** The sleep timer's times, in minutes: 0 turns it off. It opens on 30 min, or on Off while it runs. */
+    private static final int[] SLEEP_TIMES = {0, 15, 30, 45, 60, 90, 120};
+    private static final int SLEEP_START = 2;
+
+    /** A row of the list a tile opens in the panel: an input, or a time of the sleep timer. */
+    private static final class Row {
+        final String label, symbol;
+        final int color;
+        final boolean dim;
+        final HomeApps.Item input;   // null: a time
+        final int minutes;
+
+        Row(HomeApps.Item it) {
+            label = it.label;
+            symbol = it.symbol != null ? it.symbol : "hdmi";
+            color = it.kind == HomeApps.LIVE_TV ? 0xFFFF9F0A : 0xFF30B0C7;
+            dim = !it.connected;
+            input = it;
+            minutes = 0;
+        }
+
+        Row(int minutes) {
+            label = minutes == 0 ? Ui.tr("Off") : SleepTimer.duration(minutes);
+            symbol = "bedtime";
+            color = SLEEP_COLOR;
+            dim = false;
+            input = null;
+            this.minutes = minutes;
+        }
+    }
+
+    private static final int SLEEP_COLOR = 0xFF7D5CFF;
     /** The panel in a 1920×1080 space: its size and the margin to the screen's corner. */
     private static final float W = 600, H = 800, MARGIN = 40;
 
@@ -63,6 +97,8 @@ public class QuickPanelActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Ui.init(this);
+        SleepTimer.listen(this);   // :home may start here, from the remote's button
+        SleepTimer.check(this);
         click = new Click(this);
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float k = dm.widthPixels / 1920f;
@@ -81,6 +117,7 @@ public class QuickPanelActivity extends Activity {
 
     private Tile[] tiles() {
         return new Tile[] {
+            new Tile(Ui.tr("Sleep Timer"), "bedtime", SLEEP_COLOR),
             new Tile(Ui.tr("Inputs"), "hdmi", 0xFF30B0C7),
             new Tile(Ui.tr("Display"), "tv_settings", 0xFFFF9F0A,
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS).setPackage(TV_SETTINGS),
@@ -91,7 +128,9 @@ public class QuickPanelActivity extends Activity {
             new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, new Intent(Settings.ACTION_WIFI_SETTINGS)),
             new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF,
                     new Intent("com.android.tv.settings.DEVICES").setPackage(TV_SETTINGS),
-                    new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),
+                    new Intent("com.google.android.intent.action.CONNECT_INPUT").setPackage(TV_SETTINGS),
+                    new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                    new Intent(Settings.ACTION_SETTINGS)),   // CONNECT_INPUT needs BLUETOOTH_CONNECT: all settings without it
             new Tile(Ui.tr("Accessibility"), "accessibility", 0xFF30D158, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
         };
@@ -149,16 +188,17 @@ public class QuickPanelActivity extends Activity {
         private static final float PAD = 40, GAP = 14, TILE_H = 132, GRID_TOP = 184, ROW_H = 76, ROW_GAP = 10,
                 CARD_R = 46, TILE_R = 30, CHIP_R = 25, SYMBOL = 24;
         private static final int ROWS_VISIBLE = 6;
-        /** TalkBack's ids: a tile is its index + 1, an Inputs row ROW_IDS + its index + 1. */
+        /** TalkBack's ids: a tile is its index + 1, a list row ROW_IDS + its index + 1. */
         private static final int ROW_IDS = 1000;
 
         private final float k;
         private final Tile[] tiles;
-        private List<HomeApps.Item> inputs;   // non-null: the Inputs list is showing (or fading out)
-        private boolean inputsOpen, closing;
-        private int focus, inputFocus;
+        private List<Row> rows;   // non-null: a tile's list is showing (or fading out)
+        private String rowsTitle = "";
+        private boolean rowsOpen, closing;
+        private int focus, rowFocus;
 
-        // Motion: the panel coming in, the focus lens (position and size), a press, the grid / Inputs list swap.
+        // Motion: the panel coming in, the focus lens (position and size), a press, the grid / list swap.
         private final Spring show = new Spring(0.5f, 0.78f, 0);
         private final Spring lensX = new Spring(0.36f, 0.72f, 0), lensY = new Spring(0.36f, 0.72f, 0);
         private final Spring lensW = new Spring(0.36f, 0.8f, 0), lensH = new Spring(0.36f, 0.8f, 0);
@@ -169,7 +209,7 @@ public class QuickPanelActivity extends Activity {
         // The home screen's look: white glass with dark ink by day, smoked glass with white ink at night.
         private final boolean night;
         private final int ink, focusInk, tileFill;
-        private final String inputsTitle = Ui.tr("Inputs"), noInputs = Ui.tr("No inputs");
+        private final String noInputs = Ui.tr("No inputs");
         private String dateText = "", clockText = "";
         private float clockBearing;
         private final Spoken spoken;
@@ -200,6 +240,7 @@ public class QuickPanelActivity extends Activity {
                 dateText = Ui.date(now);
                 clockText = Ui.clock(now);
                 clockBearing = Ui.leftBearing(clock, clockText);
+                nameSleep();
                 invalidate();
                 postDelayed(this, 60_000 - now % 60_000);
             }
@@ -223,36 +264,36 @@ public class QuickPanelActivity extends Activity {
             setFocusable(true);
             spoken = new Spoken(this, new Spoken.Source() {
                 @Override public void items(List<Integer> out) {
-                    if (!inputsOpen) {
+                    if (!rowsOpen) {
                         for (int i = 0; i < tiles.length; i++) out.add(i + 1);
                         return;
                     }
                     int first = firstRow();
-                    for (int i = first; i < Math.min(inputs.size(), first + ROWS_VISIBLE); i++) out.add(ROW_IDS + i + 1);
+                    for (int i = first; i < Math.min(rows.size(), first + ROWS_VISIBLE); i++) out.add(ROW_IDS + i + 1);
                 }
                 @Override public String text(int id) {
                     if (id <= ROW_IDS) return id - 1 < tiles.length ? tiles[id - 1].label : "";
                     int i = id - ROW_IDS - 1;
-                    if (inputs == null || i >= inputs.size()) return "";
-                    return inputs.get(i).label + ", " + Ui.trf("{i} of {n}", "i", i + 1, "n", inputs.size());
+                    if (rows == null || i >= rows.size()) return "";
+                    return rows.get(i).label + ", " + Ui.trf("{i} of {n}", "i", i + 1, "n", rows.size());
                 }
                 @Override public boolean bounds(int id, Rect out) {
                     if (id <= ROW_IDS) {
                         int i = id - 1;
-                        if (inputsOpen || i >= tiles.length) return false;
+                        if (rowsOpen || i >= tiles.length) return false;
                         out.set(Math.round(tileX[i]), Math.round(tileY[i]), Math.round(tileX[i] + tileW),
                                 Math.round(tileY[i] + TILE_H * k));
                         return true;
                     }
                     int i = id - ROW_IDS - 1;
-                    if (!inputsOpen || i >= inputs.size()) return false;
+                    if (!rowsOpen || i >= rows.size()) return false;
                     float y = rowTop(i);
                     out.set(Math.round(PAD * k), Math.round(y), Math.round(getWidth() - PAD * k), Math.round(y + ROW_H * k));
                     return true;
                 }
-                @Override public int focused() { return inputsOpen ? ROW_IDS + inputFocus + 1 : focus + 1; }
+                @Override public int focused() { return rowsOpen ? ROW_IDS + rowFocus + 1 : focus + 1; }
                 @Override public void focus(int id) {
-                    if (id > ROW_IDS) inputFocus = id - ROW_IDS - 1;
+                    if (id > ROW_IDS) rowFocus = id - ROW_IDS - 1;
                     else focus = id - 1;
                     aimLens(false);
                     invalidate();
@@ -289,11 +330,7 @@ public class QuickPanelActivity extends Activity {
                 new RadialGradient(0, 0, r * 0.85f, 0x1AFF3D8B, 0x00FF3D8B, Shader.TileMode.CLAMP),
             };
             tileW = (w - 2 * PAD * k - GAP * k) / 2;
-            float room = tileW - 44 * k;
-            for (int i = 0; i < tiles.length; i++) {
-                label.setTextSize(24 * k);
-                labelSize[i] = 24 * k * Math.min(1, room / Math.max(1, label.measureText(tiles[i].label)));
-            }
+            for (int i = 0; i < tiles.length; i++) fitLabel(i);
             for (int i = 0; i < tiles.length; i++) {
                 tileX[i] = PAD * k + (i % 2) * (tileW + GAP * k);
                 tileY[i] = GRID_TOP * k + (i / 2) * (TILE_H + GAP) * k;
@@ -313,6 +350,19 @@ public class QuickPanelActivity extends Activity {
             super.onDetachedFromWindow();
         }
 
+        /** A tile's label, shrunk to fit long words. */
+        private void fitLabel(int i) {
+            label.setTextSize(24 * k);
+            labelSize[i] = 24 * k * Math.min(1, (tileW - 44 * k) / Math.max(1, label.measureText(tiles[i].label)));
+        }
+
+        /** The sleep timer's tile: its name, or the time left while it runs. */
+        private void nameSleep() {
+            int left = SleepTimer.minutesLeft(getContext());
+            tiles[SLEEP].label = left == 0 ? Ui.tr("Sleep Timer") : Ui.trf("Off in {time}", "time", SleepTimer.duration(left));
+            if (tileW > 0) fitLabel(SLEEP);
+        }
+
         void close() {
             if (closing) return;
             closing = true;
@@ -320,12 +370,12 @@ public class QuickPanelActivity extends Activity {
             invalidate();
         }
 
-        /** Points the lens at the focused tile, or the focused row of the Inputs list. */
+        /** Points the lens at the focused tile, or the focused row of the list. */
         private void aimLens(boolean snap) {
             float x, y, w, h;
-            if (inputsOpen) {
+            if (rowsOpen) {
                 x = PAD * k;
-                y = rowTop(inputFocus);
+                y = rowTop(rowFocus);
                 w = getWidth() - 2 * PAD * k;
                 h = ROW_H * k;
             } else {
@@ -347,9 +397,9 @@ public class QuickPanelActivity extends Activity {
             }
         }
 
-        /** The first Inputs row on screen: the list scrolls to keep the focused one in view. */
+        /** The first list row on screen: the list scrolls to keep the focused one in view. */
         private int firstRow() {
-            return Math.max(0, Math.min(inputFocus - ROWS_VISIBLE + 1, inputs == null ? 0 : inputs.size() - ROWS_VISIBLE));
+            return Math.max(0, Math.min(rowFocus - ROWS_VISIBLE + 1, rows == null ? 0 : rows.size() - ROWS_VISIBLE));
         }
 
         private float rowTop(int i) {
@@ -367,7 +417,7 @@ public class QuickPanelActivity extends Activity {
                 finish();
                 return;
             }
-            if (!inputsOpen && page.value < 0.01f) inputs = null;
+            if (!rowsOpen && page.value < 0.01f) rows = null;
 
             float s = Math.max(0, show.value);
             c.save();
@@ -378,7 +428,7 @@ public class QuickPanelActivity extends Activity {
             drawHeader(c);
             float p = page.value;
             if (p < 0.999f) drawTiles(c, 1 - p);
-            if (inputs != null && p > 0.001f) drawInputs(c, p);
+            if (rows != null && p > 0.001f) drawRows(c, p);
             c.restore();
             c.restore();
             if (moving) {
@@ -433,9 +483,9 @@ public class QuickPanelActivity extends Activity {
                 c.drawRoundRect(rect, r, r, fill);
                 drawRim(c, rect, r);
             }
-            if (!inputsOpen) drawLens(c, r);
+            if (!rowsOpen) drawLens(c, r);
             for (int i = 0; i < tiles.length; i++) {
-                float on = nearness(tileX[i], tileY[i], tileW);
+                float on = nearness(tileX[i], tileY[i], tileW * 0.6f);
                 float lift = on * (1 - 0.04f * press.value);
                 float cx = tileX[i] + tileW / 2, cy = tileY[i] + TILE_H * k / 2;
                 c.save();
@@ -450,19 +500,19 @@ public class QuickPanelActivity extends Activity {
             c.restoreToCount(saved);
         }
 
-        /** The Inputs list: a title and one glass row per input, the lens on the focused one. */
-        private void drawInputs(Canvas c, float a) {
+        /** A tile's list: a title and one glass row per choice, the lens on the focused one. */
+        private void drawRows(Canvas c, float a) {
             int saved = c.saveLayerAlpha(card, Math.round(255 * a));
             c.translate(0, (1 - a) * 24 * k);
-            c.drawText(inputsTitle, PAD * k, (GRID_TOP + 30) * k, title);
-            if (inputs.isEmpty()) {
+            c.drawText(rowsTitle, PAD * k, (GRID_TOP + 30) * k, title);
+            if (rows.isEmpty()) {
                 c.drawText(noInputs, PAD * k, (GRID_TOP + 100) * k, empty);
                 c.restoreToCount(saved);
                 return;
             }
             float r = 24 * k, w = getWidth() - 2 * PAD * k;
             int first = firstRow();
-            int last = Math.min(inputs.size(), first + ROWS_VISIBLE);
+            int last = Math.min(rows.size(), first + ROWS_VISIBLE);
             for (int i = first; i < last; i++) {
                 float y = rowTop(i);
                 rect.set(PAD * k, y, PAD * k + w, y + ROW_H * k);
@@ -470,24 +520,23 @@ public class QuickPanelActivity extends Activity {
                 c.drawRoundRect(rect, r, r, fill);
                 drawRim(c, rect, r);
             }
-            if (inputsOpen) drawLens(c, r);
+            if (rowsOpen) drawLens(c, r);
             for (int i = first; i < last; i++) {
-                HomeApps.Item it = inputs.get(i);
+                Row it = rows.get(i);
                 float y = rowTop(i);
-                float on = nearness(PAD * k, y, w);
-                float dim = it.connected ? 1 : 0.7f;   // still 4.5:1 on the light glass
-                drawChip(c, PAD * k + 46 * k, y + ROW_H * k / 2, it.kind == HomeApps.LIVE_TV ? 0xFFFF9F0A : 0xFF30B0C7,
-                        it.symbol != null ? it.symbol : "hdmi", on);
+                float on = nearness(PAD * k, y, ROW_H * k);
+                float dim = it.dim ? 0.7f : 1;   // still 4.5:1 on the light glass
+                drawChip(c, PAD * k + 46 * k, y + ROW_H * k / 2, it.color, it.symbol, on);
                 rowLabel.setColor(Ui.alpha(mix(ink, focusInk, on), Math.max(dim, on)));
                 c.drawText(it.label, PAD * k + 92 * k, y + ROW_H * k / 2 + Ui.halfCap(rowLabel), rowLabel);
             }
             c.restoreToCount(saved);
         }
 
-        /** How much the lens covers this tile (1 = resting on it): the label and chip follow it as it flows. */
-        private float nearness(float x, float y, float w) {
+        /** How much the lens covers this tile or row (1 = resting on it, 0 from `reach` away): the label and chip follow it as it flows. */
+        private float nearness(float x, float y, float reach) {
             float d = Math.abs(lensX.value - x) + Math.abs(lensY.value - y);
-            return Math.max(0, 1 - d / (w * 0.6f));
+            return Math.max(0, 1 - d / reach);
         }
 
         private void drawRim(Canvas c, RectF r, float radius) {
@@ -511,7 +560,7 @@ public class QuickPanelActivity extends Activity {
             float w = lensW.value * (1 + stretchX - stretchY * 0.5f) * (1 - 0.04f * press.value);
             float h = lensH.value * (1 + stretchY - stretchX * 0.5f) * (1 - 0.04f * press.value);
             float cx = lensX.value + lensW.value / 2, cy = lensY.value + lensH.value / 2;
-            int accent = inputsOpen ? 0xFF30B0C7 : tiles[focus].color;
+            int accent = tiles[focus].color;
             for (int i = 3; i >= 1; i--) {
                 float g = i * 7 * k;
                 rect.set(cx - w / 2 - g, cy - h / 2 - g, cx + w / 2 + g, cy + h / 2 + g);
@@ -564,18 +613,15 @@ public class QuickPanelActivity extends Activity {
             switch (code) {
                 case KeyEvent.KEYCODE_BACK:
                     if (!down) {
-                        if (inputsOpen) {
-                            inputsOpen = false;
-                            page.target = 0;
-                            aimLens(false);
-                            invalidate();
-                            spoken.focusMoved();
+                        if (rowsOpen) {
+                            closeRows();
                         } else {
                             close();
                         }
                     }
                     return true;
                 case KeyEvent.KEYCODE_NOTIFICATION:
+                case KeyEvent.KEYCODE_FOCUS:   // KtcRemote's, if the key service is off
                     if (!down) close();
                     return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
@@ -601,11 +647,11 @@ public class QuickPanelActivity extends Activity {
         }
 
         private void move(int code) {
-            if (inputsOpen) {
-                int before = inputFocus;
-                if (code == KeyEvent.KEYCODE_DPAD_UP) inputFocus = Math.max(0, inputFocus - 1);
-                if (code == KeyEvent.KEYCODE_DPAD_DOWN) inputFocus = Math.min(inputs.size() - 1, inputFocus + 1);
-                if (inputFocus == before) return;
+            if (rowsOpen) {
+                int before = rowFocus;
+                if (code == KeyEvent.KEYCODE_DPAD_UP) rowFocus = Math.max(0, rowFocus - 1);
+                if (code == KeyEvent.KEYCODE_DPAD_DOWN) rowFocus = Math.min(rows.size() - 1, rowFocus + 1);
+                if (rowFocus == before) return;
             } else {
                 int before = focus;
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT && focus % 2 == 1) focus--;
@@ -622,22 +668,50 @@ public class QuickPanelActivity extends Activity {
 
         private void select() {
             click.open();
-            if (inputsOpen) {
-                if (inputs.isEmpty()) return;
-                if (HomeApps.open(QuickPanelActivity.this, inputs.get(inputFocus), this, 0, 0, getWidth(), getHeight())) finish();
+            if (rowsOpen) {
+                if (rows.isEmpty()) return;
+                Row row = rows.get(rowFocus);
+                if (row.input == null) {
+                    SleepTimer.set(getContext(), row.minutes);
+                    nameSleep();
+                    closeRows();   // back to its tile, which now says the time left
+                } else if (HomeApps.open(QuickPanelActivity.this, row.input, this, 0, 0, getWidth(), getHeight())) {
+                    finish();
+                }
+                return;
+            }
+            if (focus == SLEEP) {
+                List<Row> times = new ArrayList<>();
+                for (int minutes : SLEEP_TIMES) times.add(new Row(minutes));
+                openRows(Ui.tr("Sleep Timer"), times, SleepTimer.minutesLeft(getContext()) == 0 ? SLEEP_START : 0);
                 return;
             }
             if (focus == INPUTS) {
-                inputs = HomeApps.orderedInputs(getContext());
-                inputsOpen = true;
-                inputFocus = 0;
-                page.target = 1;
-                aimLens(false);
-                invalidate();
-                spoken.focusMoved();
+                List<Row> inputs = new ArrayList<>();
+                for (HomeApps.Item it : HomeApps.orderedInputs(getContext())) inputs.add(new Row(it));
+                openRows(Ui.tr("Inputs"), inputs, 0);
                 return;
             }
             if (open(tiles[focus].intents)) finish();
+        }
+
+        private void openRows(String heading, List<Row> list, int at) {
+            rowsTitle = heading;
+            rows = list;
+            rowFocus = at;
+            rowsOpen = true;
+            page.target = 1;
+            aimLens(false);
+            invalidate();
+            spoken.focusMoved();
+        }
+
+        private void closeRows() {
+            rowsOpen = false;
+            page.target = 0;
+            aimLens(false);
+            invalidate();
+            spoken.focusMoved();
         }
     }
 }

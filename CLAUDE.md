@@ -424,6 +424,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Play buttons stay with the system. The stock lists needed no Vestel entries.
   KTC (NextStar; MediaTek, Google TV 14 tested) maps its Tabii button to `KEYCODE_BUTTON_8`, also a global key, which
   KTC's own hot-key receiver would open Tabii with; its Netflix, YouTube and Prime Video buttons stay with the system.
+  The JVC that KTC makes (device `elliniko`, remote `RM-C3293`; `KtcRemote`) sends `KEYCODE_FOCUS` for its gear (HID usage
+  `0x0c009f`, scan code 240). MediaTek's `com.mediatek.tv.agent` turns it into `KEYCODE_NOTIFICATION`, launcherx's dashboard,
+  off in our mode (`TvNotificationPanel: Not launching notification handler activity`), so the gear opens `QuickPanelActivity`
+  by default, whose first tile is the sleep timer. To press it without the remote, register a keyboard with `uinput` in
+  `adb shell` and inject key 528 (`FOCUS` in `Generic.kl`): it goes through the key filter, which `input keyevent` doesn't.
   Sony (BRAVIA VH22, Android TV 12 tested) sends `KEYCODE_BUTTON_9` for its BRAVIA CORE, Disney+, Prime Video,
   YouTube and Crunchyroll buttons, `KEYCODE_BUTTON_4` for Netflix and `KEYCODE_BUTTON_8` for the Google Play button of
   older remotes (BRAVIA 4K UR3, Android 10 tested), global keys for `com.sony.dtv.sonyvendorservice`;
