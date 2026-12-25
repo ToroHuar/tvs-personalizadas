@@ -365,6 +365,12 @@ public class AuroraActivity extends Activity {
             a.leave();
         }
 
+        /** Lima: his room's key for the Razer's feed (tools/send_key.py ... aurora_feed_key), "" if it wasn't sent. */
+        @JavascriptInterface
+        public String llaveAurora() {
+            return Secrets.get(a, Secrets.AURORA_KEY);
+        }
+
         /** Whether the alarm opened Aurora: true once, then false. */
         @JavascriptInterface
         public boolean despertar() {

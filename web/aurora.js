@@ -390,9 +390,10 @@
     if (code >= 95) return 'tormenta';
     return '';
   }
-  function get(url, done) {
+  function get(url, done, key) {
     var x = new XMLHttpRequest();
     x.open('GET', url, true);
+    if (key) x.setRequestHeader('Authorization', 'Bearer ' + key);
     x.timeout = 15000;
     x.onload = function () {
       var j = null;
@@ -915,8 +916,8 @@
   function buildDia() {
     dia = el('div', 'ab dia', root);
     if (SALA) dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
-    else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg">Tu día</span></span>' +
-        '<span class="meta">◀ ▶ cambiar · ▲ para volver</span></div><div class="paginas en-0"><div class="pagina p-tu cols"></div><div class="pagina p-dia cols"></div></div>';
+    else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg pg-reloj">Tu salud</span><span class="pg">Tu día</span></span>' +
+        '<span class="meta">◀ ▶ cambiar · ▲ para volver</span></div><div class="paginas en-0 sin-reloj"><div class="pagina p-tu cols"></div><div class="pagina p-reloj cols"></div><div class="pagina p-dia cols"></div></div>';
   }
   function renderDia(d) {
     diaData = d;
@@ -944,10 +945,13 @@
     }
     if (SALA) { dia.lastChild.innerHTML = h + '</div>'; return; }
     dia.lastChild.firstChild.innerHTML = paginaTu(d);
+    dia.lastChild.childNodes[1].innerHTML = d.reloj ? paginaReloj(d.reloj) : '';
+    irPagina(pagina === 1 && !d.reloj ? 0 : pagina);
     dia.lastChild.lastChild.innerHTML = h + crecerPortales(d.crecer) + '</div>';
   }
-  // Tu día in his room: two pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu día» is
-  // the living room's four columns, with the way to the YPP under his numbers and the portals under his videos.
+  // Tu día in his room: three pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu salud»
+  // (what his watch, his doctor and the clinic gave) is there only when the feed brings it; «Tu día» is the living room's
+  // four columns, with the way to the YPP under his numbers and the portals under his videos.
   var pagina = 0;
 
   /** The weight since the start, against the goal: a line drawn once as SVG (no canvas to redraw). */
@@ -1033,6 +1037,84 @@
     if (m && m.suscripciones) h += '<div class="su subs">' + m.suscripciones + ' suscripciones activas</div>';
     return h + '</div>';
   }
+  // «Tu salud» (his room only; the Razer sends it only to this TV's key): the day as a ring of 24 hours — the night by
+  // phases, the pulse hour by hour, the core beating at his resting pulse —, his sleep and his heart. The words come
+  // made from the Razer (tv_datos.py, armar_reloj). What didn't arrive says «sin dato», never a zero; nothing here
+  // diagnoses: `medico` is what a device, the paper or the published reference already marked.
+  var FASE = {profundo: '#4d63e0', rem: '#93abff', ligero: '#3f8fb8', dormido: '#3f8fb8', despierto: '#dbe9f5'};
+
+  function polar(r, min) {
+    var a = min / 1440 * 2 * Math.PI - Math.PI / 2;
+    return [Math.round(r * Math.cos(a) * 100) / 100, Math.round(r * Math.sin(a) * 100) / 100];
+  }
+  function arco24(r, de, a) { return 'M' + polar(r, de) + 'A' + r + ' ' + r + ' 0 ' + (a - de > 720 ? 1 : 0) + ' 1 ' + polar(r, a); }
+
+  function anillo24(r) {
+    var h, p, i, s = '<svg class="dia24" width="570" height="570" viewBox="-180 -180 360 360">' +
+        '<defs><radialGradient id="r-nuc"><stop offset="0" stop-color="#7b3f62"/><stop offset=".62" stop-color="#3a2242"/>' +
+        '<stop offset="1" stop-color="#0b1b2d" stop-opacity=".2"/></radialGradient></defs>';
+    for (h = 0; h < 24; h++) s += '<path d="M' + polar(h % 6 ? 153 : 150, h * 60) + 'L' + polar(157, h * 60) + '" class="marca' + (h % 6 ? '' : ' g') + '"/>';
+    for (h = 0; h < 24; h += 6) { p = polar(168, h * 60); s += '<text x="' + p[0] + '" y="' + (p[1] + 4) + '" class="h">' + h + '</text>'; }
+    s += '<circle r="132" class="pista"/><circle r="84" class="guia"/><g class="orbita"><path d="' + arco24(70, 60, 520) + '"/><path d="' +
+        arco24(70, 780, 1240) + '"/></g>';
+    var f = (r.noche && r.noche.fases) || [];
+    for (i = 0; i < f.length; i++) {
+      s += '<path d="' + arco24(132, f[i][1], f[i][1] + f[i][2]) + '" fill="none" stroke="' + (FASE[f[i][0]] || FASE.dormido) + '" stroke-width="' +
+          (f[i][0] === 'profundo' ? 26 : f[i][0] === 'despierto' ? 8 : 18) + '"/>';
+    }
+    // One curve for each run of hours: an hour the watch didn't give cuts it.
+    var horas24 = (r.pulso && r.pulso.horas) || [], tramos = [], ultimo = null, j, t, d;
+    for (i = 0; i < horas24.length; i++) {
+      if (!i || horas24[i][0] !== horas24[i - 1][0] + 1) tramos.push([]);
+      ultimo = polar(Math.min(118, Math.max(76, 84 + (horas24[i][1] - 50) * .42)), horas24[i][0] * 60 + 30);
+      tramos[tramos.length - 1].push(ultimo);
+    }
+    for (j = 0; j < tramos.length; j++) {
+      t = tramos[j];
+      d = 'M' + t[0] + (t.length === 1 ? 'l.01 0' : '');
+      for (i = 0; i < t.length - 1; i++) {
+        var b = t[i], e = t[i + 1], a = t[i - 1] || b, g = t[i + 2] || e;
+        d += 'C' + [b[0] + (e[0] - a[0]) / 6, b[1] + (e[1] - a[1]) / 6, e[0] - (g[0] - b[0]) / 6, e[1] - (g[1] - b[1]) / 6, e[0], e[1]]
+            .map(function (n) { return n.toFixed(1); }).join(' ');
+      }
+      s += '<path d="' + d + '" class="pulso halo"/><path d="' + d + '" class="pulso"/>';
+    }
+    if (ultimo) s += '<circle cx="' + ultimo[0] + '" cy="' + ultimo[1] + '" r="4" class="ultimo"/>';
+    var lat = r.reposo ? ' style="-webkit-animation-duration:' + (60 / r.reposo.v).toFixed(2) + 's;animation-duration:' + (60 / r.reposo.v).toFixed(2) + 's"' : '';
+    s += '<g class="' + (r.reposo ? 'late' : '') + '"' + lat + '><circle r="60" fill="url(#r-nuc)"/></g>';
+    return s + (r.reposo ? '<text y="8" class="lpm">' + esc(r.reposo.v) + '</text><text y="27" class="lpm-su">lpm en reposo</text>' :
+        '<text y="1" class="lpm-su">Pulso en reposo</text><text y="20" class="lpm-su">sin dato</text>') + '</svg>';
+  }
+  /** One figure: its name, the figure (or «sin dato»), and when and where it is from (or why it's missing). */
+  function dato(k, x, em, falta, cls) {
+    return '<div class="dato ' + (cls || '') + '"><span class="k3">' + k + '</span>' + (x ? '<b>' + thousands(x.v) + (em ? '<em>' + em + '</em>' : '') + '</b>' : '<b class="falta">sin dato</b>') +
+        '<span class="orig">' + esc(x ? x.su : falta) + '</span></div>';
+  }
+  function paginaReloj(r) {
+    var i, n = r.noche, h = '<div class="col c-24"><div class="etq">Tu día en 24 horas</div>' + anillo24(r) + '</div>' +
+        '<div class="col c-sueno"><div class="etq">Sueño' + (n ? ' · ' + esc(n.cuando) : '') + '</div>' + dato('Dormiste', n, '', 'no llegó nada del reloj', 'mayor');
+    var pa = (n && n.partes) || [], no = r.noches || [];
+    for (i = 0; i < pa.length; i++) {
+      h += '<div class="fase"><span>' + esc(pa[i].ti) + '</span><div class="barra"><i style="width:' + Math.max(pa[i].p, 1.2) + '%;background:' +
+          (FASE[pa[i].f] || FASE.dormido) + '"></i></div><u>' + esc(pa[i].v) + '</u></div>';
+    }
+    if (no.length) {
+      h += '<div class="noches">';
+      for (i = 0; i < no.length; i++) {
+        h += '<div class="' + (no[i].m ? '' : 'no') + (i === no.length - 1 ? ' hoy' : '') + '"><div class="x"><i style="height:' + (no[i].m ? Math.min(100, Math.round(no[i].m / 6)) : 80) +
+            '%"></i></div><span>' + esc(no[i].d) + '</span></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div><div class="col c-corazon"><div class="etq">Corazón</div>' + dato('Presión', r.presion, 'mmHg', 'se anota desde el celular', 'mayor') +
+        '<div class="par">' + dato('Pulso de hoy', r.pulso, '', 'no llegó hoy') + dato('Oxígeno', r.oxigeno, '%', 'no llegó del reloj') + '</div>' +
+        dato('ECG', r.ecg, '', 'se guarda desde el celular', 'fila') + dato('Pasos', r.pasos, '', 'no llegaron', 'fila') +
+        dato('Clínica', r.clinica && {v: r.clinica.ti + (r.clinica.v ? ' · ' + r.clinica.v : ''), su: r.clinica.su +
+            (r.clinica.cuantos > 1 ? ' · ' + r.clinica.cuantos + ' resultados' : '')}, '', 'todavía no hay resultados', 'fila') + '</div>';
+    if (r.medico && r.medico.length) h += '<div class="medico"><b>Que lo vea tu médico</b><span>' + esc(r.medico.join(' · ')) + '</span></div>';
+    return h;
+  }
+
   /** Under his numbers: the way to the YPP. Under his videos: the portals and his website. */
   function crecerYpp(c) {
     if (!c || !c.ypp) return '';
@@ -1054,9 +1136,18 @@
   }
   function irPagina(n) {
     pagina = n;
-    dia.lastChild.className = 'paginas en-' + n;
+    var sin = diaData && diaData.reloj ? '' : ' sin-reloj';
+    dia.lastChild.className = 'paginas en-' + n + sin;
+    dia.firstChild.querySelector('.pgs').className = 'pgs' + sin;
     var ps = dia.firstChild.querySelectorAll('.pg');
     for (var i = 0; i < ps.length; i++) ps[i].className = 'pg' + (i === n ? ' on' : '');
+  }
+
+  /** ◀ ▶: the next page that way, over «Tu salud» when there is nothing of it. */
+  function pasaPagina(d) {
+    var n = pagina + d;
+    if (n === 1 && !(diaData && diaData.reloj)) n += d;
+    if (n >= 0 && n <= 2) irPagina(n);
   }
 
   /** Draws Tu día once, unseen, so its first opening doesn't stall: after the welcome and on coming back. */
@@ -1075,7 +1166,7 @@
       // Only what changes: rewriting the same title laid the whole sheet out again as it opened.
       var t = dia.firstChild.firstChild, title = 'Aurora · ' + TEMA[tema], cols = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
       var cuerpo = SALA ? dia.lastChild : dia.lastChild.lastChild;
-      if (!SALA) { cols = 'pagina p-dia ' + cols; irPagina(tema === 'todo' ? 0 : 1); }
+      if (!SALA) { cols = 'pagina p-dia ' + cols; irPagina(tema === 'todo' ? 0 : 2); }
       if (t.textContent !== title) t.textContent = title;
       if (cuerpo.className !== cols) cuerpo.className = cols;
       diaTimer = setTimeout(function () { openDia(false); }, 40000);
@@ -1493,6 +1584,12 @@
 
   // MARK: - Data from the Razer
 
+  /** His room's key for the feed: tools/send_key.py puts it in the app's private files, never in the APK or the page. */
+  function llaveFeed() {
+    if (SALA) return '';
+    var A = andro('llaveAurora');
+    try { return A ? A.llaveAurora() : ''; } catch (e) { return ''; }
+  }
   function loadFeed() {
     if (!C.auroraFeed) {
       if (!feed) { feed = EJEMPLO; render(feed); }
@@ -1504,7 +1601,11 @@
         feedAt = Date.now();
         feedFailed = false;
         var text = JSON.stringify(j);
+        // «Tu salud» stays in memory only: what is kept on the TV for when the Razer is off goes without it.
+        var salud = j.reloj;
+        delete j.reloj;
         try { localStorage.setItem(FEED_KEY, JSON.stringify({at: feedAt, feed: j})); } catch (e) {}
+        if (salud && !SALA) j.reloj = salud;
         // The same news redrawn costs ~250 ms of layout and paint on the TV (2026-12-12): only what changed is drawn.
         if (text !== feedShown) { feedShown = text; render(feed); } else renderEstado();
       } else {
@@ -1518,7 +1619,7 @@
           render(feed);
         } else renderEstado();
       }
-    });
+    }, llaveFeed());
   }
 
   // MARK: - The row of apps and inputs
@@ -1984,7 +2085,7 @@
     }
     if (dia && diaOpen) {
       if (k === K.up || k === K.back || k === 27 || k === 8) { openDia(false); panelSound(tono.cerrar); }
-      else if (!SALA && (k === K.left || k === K.right)) { irPagina(k === K.right ? 1 : 0); clearTimeout(diaTimer); diaTimer = setTimeout(function () { openDia(false); }, 40000); }
+      else if (!SALA && (k === K.left || k === K.right)) { pasaPagina(k === K.right ? 1 : -1); clearTimeout(diaTimer); diaTimer = setTimeout(function () { openDia(false); }, 40000); }
       else if (k !== K.down) return;
       e.preventDefault();
       return;
