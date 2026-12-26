@@ -1758,6 +1758,7 @@
 
   // The small tiles at the end of the row: a symbol, their name in the caption.
   var GLIFO = {
+    cocina: {img: 'cocina', w: 42, h: 37},
     entradas: {img: 'input', w: 40, h: 32},
     tienda: {img: 'store', w: 30, h: 37},
     todas: {img: 'apps', w: 34, h: 34}
@@ -1765,6 +1766,7 @@
   var TIENDA = ANDROID ? 'com.android.vending' : 'com.webos.app.discovery';   // Google Play / LG Content Store
 
   var row = [], focus = 0, sheetOpen = false, lastInputs = [];
+  var cocina = null;
 
   function tileFor(a, parent, width) {
     var t = el('div', 'app', parent);
@@ -1837,6 +1839,7 @@
     for (i = 0; i < apps.length && list.length < 5; i++) {
       if (byId[apps[i].id]) list.push({id: apps[i].id, title: apps[i].title, icon: apps[i].icon, color: apps[i].color, kind: 'app'});
     }
+    if (cocina) list.push({id: 'cocina', title: 'Despensa y recetas', kind: 'cocina', color: '#4fd8ff'});
     // The inputs live in Source (Tony, 2026-12-12: fewer buttons, easier for his parents too).
     list.push({id: 'entradas', title: 'Entradas', kind: 'entradas', color: '#4fd8ff'});
     list.push({id: TIENDA, title: 'Tienda de apps', kind: 'tienda', color: '#4fd8ff'});
@@ -1897,6 +1900,7 @@
   function open(a) {
     if (a.kind === 'todas') { openSheet(); return; }
     if (a.kind === 'entradas') { openEntradas(); return; }
+    if (a.kind === 'cocina') { abreCocina({}); return; }
     TV.launch(a.id, null, function (ok) { if (!ok) flash(a); });
   }
   function flash(a) {
@@ -2089,6 +2093,7 @@
     [0, 1, 2, 3].forEach(function (i) { load('foco_' + (i + 1), function (b) { tono.foco[i] = b; }); });
     load('abrir', function (b) { tono.abrir = b; });
     load('cerrar', function (b) { tono.cerrar = b; });
+    load('aviso', function (b) { tono.aviso = b; });   // a kitchen timer (aurora_aviso, the dashboard's own)
   })();
   function nap() {
     var c = tono.ctx;
@@ -2156,6 +2161,7 @@
     if (blurred) { blurred = false; if (welcomed) settle(); }   // a key reaches it: it has the focus again
     if (tono.mudo) sound(true);   // someone is at the remote
     wake();
+    if (cocina && cocina.tecla(k)) { e.preventDefault(); return; }   // the pantry and recipes, or their timer ringing
     if (despierto()) { e.preventDefault(); return; }
     if (armed && !wanted) { wanted = true; cue(); }   // waiting in the black and someone is at the remote: it's on
     if (sheetOpen) {
@@ -2196,6 +2202,43 @@
     else return;
     e.preventDefault();
   });
+
+  // MARK: - Pantry and recipes (cocina.js, 2026-12-26)
+  //
+  // Its own screen over the home, on both TVs. Everything goes through the Razer (/tv/cocina/…), which holds the key.
+  // The alarm and the TV going off always win: it closes by itself within a second.
+  function creaCocina() {
+    var base = (C.auroraFeed || '').replace(/\/tv\/[^\/]*$/, '/tv/cocina/');
+    if (!window.AuroraCocina || !C.auroraFeed || SOLO_REPOSO) return null;
+    var c = window.AuroraCocina.crear({
+      sala: SALA,
+      api: {
+        get: function (que, fn) { get(base + que + '?t=' + Date.now(), fn); },
+        post: function (que, cuerpo, fn) {
+          var x = new XMLHttpRequest();
+          x.open('POST', base + que, true);
+          x.setRequestHeader('Content-Type', 'application/json');
+          x.timeout = 15000;
+          x.onload = function () { var j = null; if (x.status >= 200 && x.status < 300) { try { j = JSON.parse(x.responseText); } catch (e) {} } fn(j); };
+          x.onerror = x.ontimeout = function () { fn(null); };
+          x.send(JSON.stringify(cuerpo));
+        }
+      },
+      sonido: function (que) { if (que === 'antes' || que === 'despues') stepSound(que === 'antes' ? -1 : 1); else panelSound(tono[que === 'timer' ? 'aviso' : que]); },
+      puede: function () { return !manana.on && !armed && !document.hidden; },
+      fuera: function () { return manana.on || armed; }
+    });
+    setInterval(function () { if (c.abierta()) reposo.tocado = Date.now(); }, 5000);   // a recipe stays on screen
+    return c;
+  }
+  function abreCocina(p) {
+    if (!cocina || manana.on) return;
+    if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
+    if (diaOpen) openDia(false);
+    if (reposo.on) reposar(false);
+    cocina.abrir(p);
+  }
 
   // MARK: - The pointer of the Magic Remote
   //
@@ -2546,6 +2589,7 @@
     if (p.aurora === 'salud-no') { salud.n++; if (salud.caja) openDia(false); return true; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
+    if (p.aurora === 'cocina') { if (manana.on) return true; if (armed) appear(); abreCocina(p); return true; }   // {parte, receta}
     return false;
   }
 
@@ -2668,6 +2712,7 @@
     vlog('inicio ' + (launchParams().aurora || ''));
     tick();
     loadFeed();
+    cocina = creaCocina();   // before the row, which has its button
     apps(true);
     loadWeather();
     if (CALMA) startVoice();
@@ -2686,6 +2731,7 @@
       if (pide.aurora === 'salud') opened(pide);
       return;
     }
+    if (launchParams().aurora === 'cocina') { appear(); window.AuroraDespierta(); opened(launchParams()); return; }   // asked for by voice or from his phone
     cue();
     if (Q.despertar === 'real') despiertaReal(); else window.AuroraDespierta();   // opened by the room's alarm
     if (Q.despertar && Q.despertar !== 'real' && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));

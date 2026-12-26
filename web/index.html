@@ -66,7 +66,8 @@
 <script>
   // home_style=aurora (config.properties): ToroHuar's own home screen takes the place of the usual one.
   if (window.CONFIG && CONFIG.homeStyle === 'aurora') {
-    document.write('<link rel="stylesheet" href="aurora.css"><script src="aurora.js"><\/script>');
+    document.write('<link rel="stylesheet" href="aurora.css"><link rel="stylesheet" href="cocina.css">' +
+      '<script src="cocina.js"><\/script><script src="aurora.js"><\/script>');
   } else {
     document.write('<script src="zones.js"><\/script><script src="data.js"><\/script><script src="home.js"><\/script>');
   }

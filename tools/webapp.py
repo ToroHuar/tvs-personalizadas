@@ -170,6 +170,12 @@ def files(config, made_by):
                 rel = os.path.relpath(os.path.join(folder, name), sounds).replace(os.sep, '/')
                 with open(os.path.join(folder, name), 'rb') as f:
                     out['sonido/' + rel] = f.read()
+    # The dishes of Aurora's recipes (web/recetas/), for cocina.js.
+    dishes = os.path.join(web, 'recetas')
+    if config.get('homeStyle') == 'aurora' and os.path.isdir(dishes):
+        for name in sorted(os.listdir(dishes)):
+            with open(os.path.join(dishes, name), 'rb') as f:
+                out['recetas/' + name] = f.read()
     icons = os.path.join(web, 'icons')
     for name in sorted(os.listdir(icons)):
         with open(os.path.join(icons, name), 'rb') as f:
