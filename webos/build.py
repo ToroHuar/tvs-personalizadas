@@ -20,6 +20,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import textos  # noqa: E402
 import webapp  # noqa: E402
 
 OUT = os.path.join(ROOT, 'out', 'webos')
@@ -122,6 +123,9 @@ def with_resolution(ipk, size):
 
 
 def build(preview, config, generic=False, hd=False):
+    aurora = config.get('homeStyle') == 'aurora' and not generic
+    if aurora:
+        textos.exige()   # no package with a text out of its frame
     with open(os.path.join(ROOT, 'webos', 'appinfo.json'), encoding='utf-8') as f:
         info = json.load(f)
     app_id, version = info['id'], info['version']
@@ -173,6 +177,8 @@ def build(preview, config, generic=False, hd=False):
                ('data.tar.gz', tar_gz(entries))])
     with open(IPK, 'wb') as f:
         f.write(data)
+    if aurora:
+        textos.sella(IPK)
 
     if preview:
         webapp.preview(app, OUT)

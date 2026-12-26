@@ -25,7 +25,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora * { box-sizing: border-box; margin: 0; padding: 0; }
 #aurora .ab { position: absolute; }
 #aurora .etq { font-family: Michroma, sans-serif; text-transform: uppercase; letter-spacing: .2em; word-spacing: .35em;
-  font-size: 17px; color: #a3c3d8; white-space: nowrap; }
+  font-size: 17px; color: #a3c3d8; }
 #aurora .num { font-family: PlexMono, monospace; }
 
 /* ---------- background: pure black, only the core's light ---------- */
@@ -178,7 +178,7 @@ html.aurora, html.aurora * { outline: none !important; }
   -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; color: #fff; }
 #aurora .app .lg img { display: block; margin: 0 6px; }
 #aurora .app .lg .w { font-family: Saira, sans-serif; font-weight: 500; font-size: 25px; line-height: 1.02; letter-spacing: .005em;
-  text-align: center; margin: 0 6px; }
+  text-align: center; margin: 0 2px; min-width: 0; }
 #aurora .app .glifo { display: block; -webkit-flex: none; flex: none; margin: 0 6px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 #aurora .app .lg .w.entrada { font-size: 22px; }
 
@@ -228,10 +228,9 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .entradas .etq { position: absolute; left: 34px; top: 28px; font-family: Michroma, sans-serif; font-size: 18px;
   letter-spacing: .24em; color: #4fd8ff; text-transform: uppercase; }
 #aurora .entradas .fila-entradas { position: absolute; left: 34px; top: 86px; right: 34px; height: 160px; }
-#aurora .entradas .app .sub { position: absolute; left: 0; right: 0; top: 124px; display: -webkit-flex; display: flex;
-  -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center;
-  font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .04em; color: #a3c3d8; text-transform: uppercase; white-space: nowrap; }
-#aurora .entradas .app .sub i { width: 7px; height: 7px; border-radius: 50%; background: #4fd8ff; margin-right: 10px; }
+#aurora .entradas .app .sub { position: absolute; left: 0; right: 0; top: 124px; text-align: center; line-height: 1.35;
+  font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .04em; color: #a3c3d8; text-transform: uppercase; }
+#aurora .entradas .app .sub i { display: inline-block; vertical-align: 2px; width: 7px; height: 7px; border-radius: 50%; background: #4fd8ff; margin-right: 10px; }
 #aurora .entradas .app .sub.libre { color: #56718a; }
 #aurora .entradas .app .sub.libre i { background: transparent; border: 1px solid #56718a; }
 #aurora .entradas .app.libre .lg { opacity: .55; }
@@ -442,7 +441,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .n .red { font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .08em; color: #a3c3d8; text-transform: uppercase; }
 #aurora .dia .n.oro .red { color: #d9c18f; }
 #aurora .dia .n .v { margin-right: 14px; font-family: PlexMono, monospace; font-weight: 300; font-size: 34px; color: #f1faff; margin-top: 4px; }
-#aurora .dia .n .v em { font-style: normal; font-family: Saira, sans-serif; font-size: 19px; color: #a3c3d8; margin-left: 8px; }
+#aurora .dia .n .v em { font-style: normal; font-family: Saira, sans-serif; font-size: 19px; color: #a3c3d8; margin-left: 8px; display: inline-block; }   /* a word of its own: it goes down whole */
 #aurora .dia .n .d { font-family: PlexMono, monospace; font-size: 18px; color: #5cf2c2; }
 #aurora .dia .n .d.q { color: #6f8ca2; }
 #aurora .dia .pend, #aurora .dia .vid { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; padding: 14px 0; }

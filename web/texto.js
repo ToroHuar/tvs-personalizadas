@@ -46,17 +46,21 @@
         letras[i].e.style.fontSize = x + 'px';
       }
       caja.letras = letras;
+      caja.rotas = caja.rotas || [];
       return baja;
     }
     if (caja.letras) {   // it already had other words
       for (i = 0; i < caja.letras.length; i++) caja.letras[i].e.style.fontSize = '';
       caja.letras = null;
-      caja.className = caja.className.replace(' quiebra', '');
+      for (i = 0; i < caja.rotas.length; i++) caja.rotas[i].className = caja.rotas[i].className.replace(' quiebra', '');
     }
     if (bien()) return true;
     for (z = .94; z > .3; z -= .06) { q = letra(z); if (bien()) return true; if (!q) break; }
     if (ancho(caja)) {   // an endless word (an address, a file's name): it is the only thing that may split
-      caja.className += ' quiebra';
+      caja.rotas = letras.map(function (x) { return x.e; }).filter(function (e) {
+        return e.clientWidth ? e.scrollWidth > e.clientWidth + 1 : e.offsetWidth > e.parentNode.clientWidth + 1;
+      });
+      for (i = 0; i < caja.rotas.length; i++) caja.rotas[i].className += ' quiebra';
       for (z = 1; z > .3; z -= .06) { q = letra(z); if (bien()) return true; if (!q) break; }
     }
     for (q = 0; op.quita && q < op.quita.length; q++) {

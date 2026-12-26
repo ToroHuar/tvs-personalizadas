@@ -182,6 +182,7 @@ if $AURORA; then
     if "$p" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then PY="$p"; break; fi
   done
   [ -n "$PY" ] || { echo "home_style=aurora needs Python 3 (tools/android_web.py)"; exit 1; }
+  "$PY" tools/textos.py   # no package with a text out of its frame
   "$PY" tools/android_web.py out/assets --config "$CONFIG"
 fi
 

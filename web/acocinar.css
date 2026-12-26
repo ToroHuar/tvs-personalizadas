@@ -65,6 +65,7 @@
 #ac .aviso b { display: block; font-weight: 400; font-size: 44px; line-height: 54px; color: #fff; white-space: nowrap; } #ac .aviso span { font-size: 34px; color: #5cf2c2; } #ac .aviso span.ojo { color: #ffb341; }
 /* 2 · qué cocinamos */
 #ac .item { left: 710px; top: 232px; width: 500px; height: 500px; transition: transform 460ms cubic-bezier(.2,.8,.2,1), opacity 380ms; cursor: pointer; }
+#ac .item .dentro { transition: opacity 380ms; } #ac .item .dentro span { font-size: 47px; } #ac .item.chico .dentro { opacity: 0; }   /* the far ones are only a shape: their letters would be too small */
 #ac .lado.l { left: 280px; } #ac .lado.r { left: 1220px; }
 #ac .lado { top: 676px; width: 420px; text-align: center; font-size: 36px; line-height: 42px; color: #c6dcea; }
 #ac .elegido { left: 410px; width: 1100px; top: 766px; text-align: center; }

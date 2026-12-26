@@ -27,6 +27,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'webos'))
 import build  # noqa: E402  (reads and changes the package's appinfo.json)
+import textos  # noqa: E402  (tools/, which build.py adds to the path)
 
 IPK = os.path.join(ROOT, 'FreeMyTV-webos.ipk')
 with open(os.path.join(ROOT, 'webos', 'appinfo.json'), encoding='utf-8') as f:
@@ -135,6 +136,8 @@ def main():
 
     if not os.path.exists(IPK):
         subprocess.run([sys.executable, os.path.join(ROOT, 'webos', 'build.py')], check=True)
+    if build.webapp.config_from_args([]).get('homeStyle') == 'aurora' and not textos.sellado(IPK):
+        sys.exit('This package didn\'t come out of a build whose texts passed. Run: python3 webos/build.py')
     with open(IPK, 'rb') as f:
         package = f.read()
     # Full HD and HD LGs draw apps at 1280 x 720, and some show one that asks for 1920 x 1080 only in the top left (#402).

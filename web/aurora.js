@@ -1937,7 +1937,7 @@
   function nombre(lg, t, cls) {
     var w = el('span', cls, lg);
     w.textContent = t;
-    Texto.cabe(w, {alto: 100});
+    Texto.cabe(w, {alto: 104, piso: 16});   // the caption says it again
   }
   function tileFor(a, parent, width) {
     var t = el('div', 'app', parent);
@@ -2163,7 +2163,7 @@
   el('div', 'etq', entradas).textContent = 'Entradas';
   var entradasBox = el('div', 'fila-entradas', entradas);
   var ins = [], infocus = 0, entradasOpen = false, inShown = '';
-  var IN_W = 232, IN_GAP = 18, IN_PAD = 34, IN_H = 268;
+  var IN_W = 232, IN_GAP = 18, IN_PAD = 34, IN_H = 278;
 
   function drawEntradas(inputs) {
     var list = [], i;
@@ -2174,18 +2174,20 @@
     var was = ins[infocus] && ins[infocus].a.id;
     entradasBox.innerHTML = '';
     ins = [];
+    // as wide as the row at most: with many inputs their tiles get narrower
+    var w = Math.min(IN_W, Math.floor((FILA_W - IN_PAD * 2 + IN_GAP) / Math.max(list.length, 1)) - IN_GAP);
     for (i = 0; i < list.length; i++) {
       var a = inputTile(list[i]), libre = list[i].plugged === false;
       if (libre) a.color = '#2b4a5e';
-      var t = tileFor(a, entradasBox, IN_W);
-      t.style.left = i * (IN_W + IN_GAP) + 'px';
+      var t = tileFor(a, entradasBox, w);
+      t.style.left = i * (w + IN_GAP) + 'px';
       var sub = el('div', 'sub' + (libre ? ' libre' : ''), t);
-      sub.innerHTML = '<i></i>' + esc((a.port && a.port !== a.title ? a.port + ' · ' : '') + (libre ? 'libre' : 'conectado'));
+      sub.innerHTML = '<i></i>' + esc((libre ? 'libre' : 'conectado')) + (a.port && a.port !== a.title ? '<br>' + a.port : '');
       ins.push({a: a, el: t, libre: libre});
       if (a.id === was) infocus = i;
     }
     if (infocus >= ins.length) infocus = 0;
-    var W = Math.max(ins.length, 1) * (IN_W + IN_GAP) - IN_GAP + IN_PAD * 2;
+    var W = Math.max(ins.length, 1) * (w + IN_GAP) - IN_GAP + IN_PAD * 2;
     entradas.style.width = W + 'px';
     entradas.style.height = IN_H + 'px';
     outline(entradasLine, W, IN_H, 22, false);

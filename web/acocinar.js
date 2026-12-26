@@ -314,7 +314,7 @@
         var d = (i - k + n) % n; if (d > n / 2) d -= n;
         var a = Math.abs(d);
         its[i].style.transform = 'translateX(' + (d === 0 ? 0 : (d < 0 ? -1 : 1) * (a === 1 ? 470 : a === 2 ? 760 : 900)) + 'px) scale(' + (a === 0 ? 1 : a === 1 ? 0.7 : a === 2 ? 0.4 : 0.2) + ')';
-        its[i].style.opacity = a > 2 ? 0 : a === 2 ? 0.55 : 1; its[i].style.zIndex = Math.max(0, 5 - a);
+        its[i].style.opacity = a > 2 ? 0 : a === 2 ? 0.55 : 1; its[i].style.zIndex = Math.max(0, 5 - a); its[i].className = 'ab item' + (a > 1 ? ' chico' : '');
       });
       l.innerHTML = aj(esc(op.corto(o[(k + n - 1) % n].receta)), 400, 86, true); q.innerHTML = aj(esc(op.corto(o[(k + 1) % n].receta)), 400, 86, true);
       var x = o[k], r = op.receta(x.receta);
@@ -344,11 +344,18 @@
     // MARK: - Los relojes de un paso
 
     function deEstePaso() { var g = guia(); return plato().pasos[g.paso - 1].timers.map(function (k) { return {cual: k, def: op.receta(g.receta).timers[k], t: op.timer(g.receta, k)}; }); }
+    /** Lo de Aurora; con los relojes del paso ya terminados no vuelve a pedir que los empiecen. */
+    function loQueDice(g) {
+      var l = g.fase === 'paso' ? deEstePaso() : [];
+      if (!l.length || l.some(function (x) { return x.t || !hechos[g.receta + x.cual]; })) return g.dice.es;
+      return g.paso === plato().pasos.length ? 'Último paso. Ya casi comemos.' : 'Sin apuro. Cuando termines, ' + (g.canal === 'voz' ? 'dime «siguiente».' : 'dale OK.');
+    }
     /** Los botones cambian cuando un reloj empieza, se pausa o termina (también si lo movió la Alexa o el celular). */
     function botonesPaso(primera) {
       var g = guia(), p = plato(), l = deEstePaso(), b = [], sin = l.filter(function (x) { return !x.t && !hechos[g.receta + x.cual]; }), foc, firma = l.map(function (x) { return x.t ? (x.t.fin ? 'c' : 'p') : hechos[g.receta + x.cual] ? 'h' : '-'; }).join('') + !!op.musica() + (guia().canal === 'voz');
       if (!primera && firma === S.firma) return;
       S.firma = firma;
+      if (!primera && firma.indexOf('h') === 0) di(loQueDice(g));
       b.push(g.paso > 1 ? ['Anterior', function () { mueve({haz: 'paso', n: g.paso - 1}); }] : ['Cantidades', cantidades]);
       cada(l, function (x) {
         if (x.t) b.push(['<i class="r" data-cual="' + x.cual + '"></i>', function () { ajustar(x.cual); }]);
@@ -430,7 +437,7 @@
       if (callado) return tic();
       if (S.sub === 'cambio' || S.sub === 'notas') return;
       if (en === 'cantidades') di('Aquí están las cantidades otra vez. Vas en el paso ' + g.paso + '. ¿Seguimos?');
-      else if (g) di(g.dice.es, voz && ya); else di('¡A cocinar, Tony! ¿Qué empezamos? ¿Qué tienes ganas de cocinar?');
+      else if (g) di(loQueDice(g), voz && ya); else di('¡A cocinar, Tony! ¿Qué empezamos? ¿Qué tienes ganas de cocinar?');
       tic();
     }
     function musica() { var m = op.musica(), s = m && m.suena && m.suena.sonando ? m.suena : null, h = s ? '<b>♪</b>' + aj(esc(s.cancion) + (s.aparato ? ' · ' + esc(s.aparato) : ''), 640, 44) : ''; if (suena.getAttribute('data-h') !== h) { suena.setAttribute('data-h', h); suena.innerHTML = h; ajusta(suena); } }

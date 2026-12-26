@@ -1,9 +1,10 @@
 // No text of Aurora leaves its frame, on either TV (Tony, 2026-12-26: «que ningún texto salga de ningún recuadro»).
 // Opens the whole app as tools/webapp.py makes it, goes through every screen of the two TVs with today's real numbers (from the
 // Razer) and with made-up extremes (datos.mjs), and measures each text (mide.js). tools/textos.py runs it before any package.
-//   node tests/textos/textos.mjs [--repo <tree to test>] [--tele sala|cuarto] [--solo <regex of data or screens>] [--fotos <folder>]
+//   node tests/textos/textos.mjs [--repo <tree to test>] [--tele sala|cuarto] [--solo <regex of data or screens>] [--fotos <folder>] [--a-la-vez 8] [--rompe]
+// --rompe takes the lines out of the itch.io card, on purpose: then it has to fail (tools/textos.py checks that it does).
 // Needs ToroHuar's Dashboard next door (Playwright and the made-up kitchen): AURORA_DASHBOARD, or ~/dev/Dashboard ToroHuar.
-import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module'; import { execFileSync, spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { EXTREMOS, CLIMA, MANANA, APPS, ENTRADAS, receta, nota } from './datos.mjs';
 
@@ -14,6 +15,28 @@ if (!fs.existsSync(path.join(cocina, 'falsa.js'))) { console.error(`No encuentro
 const { chromium } = createRequire(path.join(panel, 'package.json'))('@playwright/test');
 if (fotos) fs.mkdirSync(fotos, { recursive: true });
 
+// ---- several at once: each process takes its share of the work (--parte k/n), and this one only adds them up
+const [K, N] = (arg('parte', '0/1')).split('/').map(Number); const hija = process.argv.includes('--parte');
+// ---- today's numbers: kept out of git, for when the Razer doesn't answer
+const guarda = path.join(casa, 'aurora.local', 'textos'), reales = {};
+for (const t of ['sala', 'cuarto']) {
+  const f = path.join(guarda, t + '.json');
+  if (!hija) try { const r = await fetch(`${process.env.AURORA_TV || 'http://192.168.100.17:8792'}/tv/${t}.json`, { signal: AbortSignal.timeout(8000) }); const j = await r.json(); if (!j.redes) throw 0; fs.mkdirSync(guarda, { recursive: true }); fs.writeFileSync(f, JSON.stringify(j)); } catch { console.log(`(la Razer no contesta: ${t} va con los últimos datos guardados)`); }
+  if (!fs.existsSync(f)) { console.error(`Sin datos reales de ${t}: la Razer no contesta y no hay guardados.`); process.exit(2); }
+  reales[t] = JSON.parse(fs.readFileSync(f, 'utf8'));
+}
+
+if (!hija) {
+  const n = +arg('a-la-vez', 8), t0 = Date.now(), suma = [0, 0, 0]; let falla = 0;
+  await Promise.all([...Array(n).keys()].map((k) => new Promise((listo) => {
+    const h = spawn(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2), '--parte', `${k}/${n}`], { stdio: ['ignore', 'pipe', 'inherit'] }); let s = '';
+    h.stdout.setEncoding('utf8'); h.stdout.on('data', (d) => { s += d; });
+    h.on('close', (c) => { const m = s.match(/^=(\d+) (\d+) (\d+)$/m); if (m) m.slice(1).forEach((v, i) => { suma[i] += +v; }); if (!m || c) falla = 1; process.stdout.write(s.replace(/^=.*\n/m, '')); if (!m) console.log(`✗ la parte ${k + 1} de ${n} se cortó`); listo(); });
+  })));
+  console.log(`${suma[0]} pantallas y ${suma[1]} textos en ${Math.round((Date.now() - t0) / 1000)} s: ${suma[2] || falla ? suma[2] + ' pantallas con textos mal' : 'todos dentro de su recuadro'}`);
+  process.exit(falla || suma[2] || !suma[0] ? 1 : 0);
+}
+
 // ---- the app, with a door into its insides (only here: nothing of this reaches a package)
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'textos-'));
 execFileSync('python', ['-c', `import sys,os; sys.path.insert(0,sys.argv[1]+'/tools'); import webapp
@@ -22,14 +45,6 @@ for p,c in webapp.files(dict(webapp.GENERIC,homeStyle='aurora',city='Lima'),'pru
 const js = path.join(R, 'aurora.js'), src = fs.readFileSync(js, 'utf8'), fin = src.lastIndexOf('})();');
 fs.writeFileSync(js, src.slice(0, fin) + 'window.__A = function (s) { return eval(s); };\n' + src.slice(fin));
 const CONFIG = JSON.parse(fs.readFileSync(path.join(R, 'config.js'), 'utf8').match(/window\.CONFIG = (\{.*\});/s)[1]);
-
-// ---- today's numbers: kept out of git, for when the Razer doesn't answer
-const guarda = path.join(casa, 'aurora.local', 'textos'), reales = {};
-for (const t of ['sala', 'cuarto']) {
-  const f = path.join(guarda, t + '.json');
-  try { const r = await fetch(`${process.env.AURORA_TV || 'http://192.168.100.17:8792'}/tv/${t}.json`, { signal: AbortSignal.timeout(8000) }); const j = await r.json(); if (!j.redes) throw 0; fs.mkdirSync(guarda, { recursive: true }); fs.writeFileSync(f, JSON.stringify(j)); } catch { console.log(`(la Razer no contesta: ${t} va con los últimos datos guardados)`); }
-  if (fs.existsSync(f)) reales[t] = JSON.parse(fs.readFileSync(f, 'utf8'));
-}
 
 // ---- the kitchen: the made-up Aurora of the Dashboard, with a recipe and notes at their longest
 const { crear, C } = new Function(fs.readFileSync(path.join(cocina, 'datos.js'), 'utf8') + fs.readFileSync(path.join(cocina, 'falsa.js'), 'utf8') + ';return { crear: crearFalsa, C: COMPARTIDO }')();
@@ -48,8 +63,9 @@ const s = http.createServer((q, r) => {
 }).listen(0, '127.0.0.1');
 await new Promise((x) => s.once('listening', x)); const O = `http://127.0.0.1:${s.address().port}`;
 
-const b = await chromium.launch({ args: ['--mute-audio'] }); let mal = 0, pantallas = 0, textos = 0; const t0 = Date.now();
+const b = await chromium.launch({ args: ['--mute-audio'] }); let mal = 0, pantallas = 0, textos = 0;
 async function tele(t) {
+  let turno = t === 'cuarto' ? 4 : 0; const mio = () => turno++ % N === K;   // each TV counts its own: every process has to share out alike
   const cuarto = t === 'cuarto', x = await b.newContext({ viewport: { width: 1920, height: 1080 } }), errores = []; await x.addCookies([{ name: 't', value: t, url: O }]);
   await x.route((u) => !u.href.startsWith(O), (r) => r.abort());   // nothing leaves this computer
   await x.addInitScript({ path: path.join(aqui, 'mide.js') });
@@ -66,12 +82,13 @@ async function tele(t) {
     if (r.mal.length) { mal++; console.log(`✗ ${t} · ${nombre}\n    ${r.mal.slice(0, 6).join('\n    ')}${r.mal.length > 6 ? `\n    … y ${r.mal.length - 6} más` : ''}`); }
   }
   await p.goto(O + '/index.html?vuelve=1&alerta=0'); await p.waitForFunction(() => window.__A && /listo/.test(document.querySelector('#aurora').className) && window.__A('row.length'));
-  await p.addStyleTag({ content: '*,*:before,*:after{animation:none!important;transition:none!important}.chispa,.onda,.toque{display:none!important}' });
+  await p.addStyleTag({ content: '*,*:before,*:after{animation:none!important;transition:none!important}.chispa,.onda,.toque{display:none!important}' + (process.argv.includes('--rompe') ? '.t-itch *{white-space:nowrap!important}' : '') });
   // it moves only when told: no turns, no reading, no resting by itself
   await A(`rotaOk = function () { return false; }; loadFeed = function () {}; loadWeather = function () {}; mirarReposo = function () {}; prepaint = function () {}; clearInterval(tk.timer); unstage(); 1`);
   await p.waitForTimeout(900);
   const DATOS = Object.entries({ hoy: reales[t], ejemplo: CONFIG.auroraSample, ...EXTREMOS }).filter(([, d]) => d);
   for (const [k, d] of DATOS) {
+    if (!mio()) continue;
     const si = (n) => SOLO.test(`${k} ${n}`), v = cuarto && !d.reloj ? { ...d, reloj: EXTREMOS.largo.reloj } : cuarto ? d : (({ salud, dinero, crecer, reloj, ...r }) => r)(d);
     await A(`feed = __v[0]; feedAt = Date.now(); render(feed); clearInterval(tk.timer); 1`, v);
     // the home: every headline, every card on each side, at the top and at the bottom of its reach
@@ -98,7 +115,7 @@ async function tele(t) {
       await A(`despertar(1, {hora: '10:47', temas: [{tema: '', frase: ''}]}, 0); 1`); await mira(`${k} despierta llama`, '.despierta'); await A('mananaFin(); 1');
     }
   }
-  if (SOLO.test('fijas inicio')) {
+  if (mio() && SOLO.test('fijas inicio')) {
     await A(`weather = {t: -18, words: 'tormenta eléctrica con granizo fuerte'}; lastMinute = -1; tick(); flash({title: 'Administrador de archivos y dispositivos'}); 1`);
     for (const h of [9, 15, 22]) for (const n of await A('NOMBRES')) { await A(`forma = {hora: true, n: __v[1]}; saludo.innerHTML = greetingHTML(__v[0]); 1`, h, n); await mira(`saludo ${h} ${n}`, '.cab, .reloj'); }
     for (const n of await A('NOMBRES')) { await A(`forma = {hora: true, n: __v[0]}; clearWelcome(); makeGrande(); greet(); 1`, n); await p.addStyleTag({ content: '.bienvenida .l{opacity:1!important}' }); await mira(`bienvenida ${n}`, '.bienvenida'); await A(`clearWelcome(); cab.style.visibility = ''; 1`); }
@@ -112,12 +129,16 @@ async function tele(t) {
     await A('buildRow(__v[0], __v[1]); 1', propias, otras);
   }
   if (SOLO.test('cocina') && await p.evaluate(() => !!window.AuroraCocina)) {
-    const llega = () => p.waitForFunction(() => { const v = document.querySelectorAll('#cocina.ve .vista, #ac.ve .vista'); return v.length && !document.querySelector('.vista.ya, .vista.sale'); }, null, { timeout: 6000 }).catch(() => {});
-    const abre = async (n, que, teclas = []) => { if (!SOLO.test('cocina ' + n)) return; await A('cocina.abrir(__v[0]); 1', que); await p.waitForTimeout(160); await llega(); for (const k of teclas) { await A('cocina.tecla(__v[0]); 1', k); await p.waitForTimeout(60); } await llega(); await mira('cocina ' + n, '#cocina, #ac'); await A('cocina.cerrar(); 1'); await p.waitForTimeout(60); };
+    const llega = () => p.waitForFunction(() => { const v = document.querySelectorAll('#cocina.ve .vista, #ac.ve .vista'); return v.length && !document.querySelector('.vista.ya, .vista.sale, .ficha.fuera'); }, null, { timeout: 6000 }).catch(() => {});
+    const abre = async (n, que, teclas = []) => { if (!SOLO.test('cocina ' + n)) return; await A('cocina.abrir(__v[0]); 1', que); await p.waitForTimeout(160); await llega(); for (const k of teclas) { await A('cocina.tecla(__v[0]); 1', k); await p.waitForTimeout(60); } if (teclas.length) await p.waitForTimeout(130); await llega(); await mira('cocina ' + n, / suena$/.test(n) ? '.sono' : '#cocina, #ac');   // a bell stands over the dimmed step
+      await A('cocina.cerrar(); 1'); await p.waitForTimeout(60); };
+    if (mio()) {
     for (const parte of ['despensa', 'recetas', 'cocino', 'hoy', 'musica']) for (const n of [0, 2, 6, 14]) await abre(`${parte} ${n}`, { parte }, Array(n).fill(parte === 'cocino' ? 39 : 40));
     nueva(t, { despensa: 'vacia' }); await abre('despensa vacía', { parte: 'despensa' }); nueva(t, { vacia: true }); await abre('despensa sin revisar', { parte: 'despensa' });
     nueva(t, {}); await abre('saludo', {}); F[t].voz({ haz: 'que' }); for (let i = 0; i < RECETAS.length; i++) await abre(`elige ${i + 1}`, { voz: true }, Array(i).fill(39));
+    }
     for (const r of RECETAS) for (const n of [1, 8]) {
+      if (!mio()) continue;
       const notas = []; for (let q = 0; q < 10; q++) for (const v of [1, 2]) notas.push({ id: notas.length + 1, receta: r, paso: q, texto: nota(v) });
       nueva(t, n === 8 ? { notas } : {}); const pasos = C.platoDe(C.RECETARIO.find((z) => z.id === r), n).pasos;
       for (const f of ['plato', 'prepara', 'servir', 'comieron', 'cierre']) { F[t].pon(r, n, f, 1, []); if (f === 'cierre') F[t].voz({ haz: 'comieron', quienes: { tony: 1, victor: 0, nena: 0, visitas: n - 1 } }); await abre(`${r} ${n} ${f}`, { voz: true }); }
@@ -128,5 +149,5 @@ async function tele(t) {
   await x.close();
 }
 try { await Promise.all(['sala', 'cuarto'].filter((t) => arg('tele', t) === t).map(tele)); } finally { await b.close(); s.close(); fs.rmSync(R, { recursive: true, force: true }); }
-console.log(`${pantallas} pantallas y ${textos} textos en ${Math.round((Date.now() - t0) / 1000)} s: ${mal ? mal + ' pantallas con textos mal' : 'todos dentro de su recuadro'}`);
-process.exitCode = mal || !pantallas ? 1 : 0;
+console.log(`=${pantallas} ${textos} ${mal}`);
+process.exitCode = mal ? 1 : 0;
