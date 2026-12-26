@@ -1910,6 +1910,7 @@
 
   // The small tiles at the end of the row: a symbol, their name in the caption.
   var GLIFO = {
+    acocinar: {img: 'acocinar', w: 42, h: 37},
     cocina: {img: 'cocina', w: 42, h: 37},
     entradas: {img: 'input', w: 40, h: 32},
     tienda: {img: 'store', w: 30, h: 37},
@@ -1949,6 +1950,7 @@
       var im = el('img', '', lg);
       im.src = L2.img;
       im.style.height = L2.h + 'px';
+      im.style.maxWidth = width - 18 + 'px'; im.style.objectFit = 'contain';   // a wide logo never leaves its tile
     } else if (L2 && L2.glifo) {
       var gg = el('span', 'glifo', lg);
       gg.style.width = L2.w + 'px'; gg.style.height = L2.h + 'px'; gg.style.background = L2.g;
@@ -1991,7 +1993,7 @@
     for (i = 0; i < apps.length && list.length < 5; i++) {
       if (byId[apps[i].id]) list.push({id: apps[i].id, title: apps[i].title, icon: apps[i].icon, color: apps[i].color, kind: 'app'});
     }
-    if (cocina) list.push({id: 'cocina', title: 'Despensa y recetas', kind: 'cocina', color: '#4fd8ff'});
+    if (cocina) list.push({id: 'acocinar', title: 'A cocinar', kind: 'acocinar', color: '#4fd8ff'}, {id: 'cocina', title: 'Despensa y recetas', kind: 'cocina', color: '#4fd8ff'});
     // The inputs live in Source (Tony, 2026-12-12: fewer buttons, easier for his parents too).
     list.push({id: 'entradas', title: 'Entradas', kind: 'entradas', color: '#4fd8ff'});
     list.push({id: TIENDA, title: 'Tienda de apps', kind: 'tienda', color: '#4fd8ff'});
@@ -1999,7 +2001,7 @@
 
     fila.innerHTML = '';
     row = [];
-    var gap = 16, small = 96, nSmall = 0;
+    var gap = 16, small = 84, nSmall = 0;
     for (i = 0; i < list.length; i++) if (GLIFO[list[i].kind]) nSmall++;
     var n = list.length - nSmall;
     var w = Math.floor((FILA_W - small * nSmall - gap * (list.length - 1)) / n);
@@ -2052,7 +2054,8 @@
   function open(a) {
     if (a.kind === 'todas') { openSheet(); return; }
     if (a.kind === 'entradas') { openEntradas(); return; }
-    if (a.kind === 'cocina') { abreCocina({}); return; }
+    if (a.kind === 'acocinar') { abreCocina({}); return; }
+    if (a.kind === 'cocina') { abreCocina({parte: 'despensa'}); return; }
     TV.launch(a.id, null, function (ok) { if (!ok) flash(a); });
   }
   function flash(a) {
@@ -2355,7 +2358,7 @@
     e.preventDefault();
   });
 
-  // MARK: - Pantry and recipes (cocina.js, 2026-12-26)
+  // MARK: - Cooking, pantry and recipes (cocina.js and acocinar.js, 2026-12-26)
   //
   // Its own screen over the home, on both TVs. Everything goes through the Razer (/tv/cocina/…), which holds the key.
   // The alarm and the TV going off always win: it closes by itself within a second.
@@ -2378,10 +2381,26 @@
       },
       sonido: function (que) { if (que === 'antes' || que === 'despues') stepSound(que === 'antes' ? -1 : 1); else panelSound(tono[que === 'timer' ? 'aviso' : que]); },
       puede: function () { return !manana.on && !armed && !document.hidden; },
+      pide: abreCocina,   // «Alexa, vamos a cocinar» with this TV's home in sight
+      habla: diceCocina,
       fuera: function () { return manana.on || armed; }
     });
     setInterval(function () { if (c.abierta()) reposo.tocado = Date.now(); }, 5000);   // a recipe stays on screen
     return c;
+  }
+  /** What Aurora answers when cooking with this TV's remote: the TV's own voice (JVC), or the browser's where there is
+      one (LG has none on most models: then the core beats for as long as the sentence takes to read, and it stays written). */
+  function diceCocina(texto, fn) {
+    if (manana.on || armed) return;
+    callar();
+    var V = window.speechSynthesis, voz = null, i, vs = [];
+    if (andro('habla')) { hablaTV(texto, fn); return; }
+    try { vs = V.getVoices(); } catch (e) {}
+    for (i = 0; i < vs.length; i++) if (/^es/i.test(vs[i].lang) && (!voz || /^es.(US|MX|419|PE)/i.test(vs[i].lang))) voz = vs[i];
+    if (voz) {
+      try { var u = new window.SpeechSynthesisUtterance(texto); u.voice = voz; u.lang = voz.lang; V.cancel(); V.speak(u); } catch (e) {}
+    }
+    setTimeout(fn, 1200 + texto.length * 62);
   }
   function abreCocina(p) {
     if (!cocina || manana.on) return;

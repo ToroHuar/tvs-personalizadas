@@ -1,0 +1,106 @@
+/* «A cocinar» (web/acocinar.js). Las reglas de Aurora: sin variables ni grid, solo transform y opacity en movimiento, nada bajo 32 px.
+   Todo cuelga del eje del centro (x = 960): lo que hay a un lado, lo hay al otro. */
+#ac { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; z-index: 59; opacity: 0; visibility: hidden; transition: opacity 320ms cubic-bezier(.22,1,.36,1), visibility 0s linear 320ms; color: #e4f5ff; font: 300 36px/1.2 Saira, sans-serif; transform-origin: 0 0; -webkit-font-smoothing: antialiased; }
+#ac.ve { opacity: 1; visibility: visible; transition: opacity 320ms cubic-bezier(.22,1,.36,1), visibility 0s; }
+#ac * { box-sizing: border-box; margin: 0; padding: 0; }
+#ac .ab { position: absolute; }
+#ac .luz { left: 60px; top: -380px; width: 1800px; height: 1800px; border-radius: 50%; background: radial-gradient(closest-side, rgba(79,216,255,.17), rgba(79,216,255,.05) 45%, rgba(79,216,255,0)); animation: acluz 7s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#ac .marca { left: 84px; top: 36px; font: 400 32px/1.2 Michroma, sans-serif; letter-spacing: .08em; color: #bfefff; }
+#ac .suena { left: 84px; top: 82px; width: 640px; font-size: 32px; color: #a3c3d8; white-space: nowrap; }
+#ac .suena b { font-weight: 500; color: #5cf2c2; margin-right: 10px; }
+#ac .hora { right: 84px; top: 30px; font-weight: 200; font-size: 84px; line-height: 1; color: #f1faff; }
+#ac .corren { right: 330px; top: 60px; font-size: 34px; color: #8fdcff; white-space: nowrap; } #ac .corren span { margin-left: 30px; } #ac .corren b { font-weight: 500; color: #fff; margin-left: 12px; }
+
+/* la voz: el núcleo palpita mientras habla y su frase queda escrita debajo */
+#ac .orbe { left: 904px; top: 12px; width: 112px; height: 112px; }
+#ac .orbe i { position: absolute; left: 0; top: 0; width: 112px; height: 112px; border-radius: 50%; background: radial-gradient(closest-side, #effcff 0, #8fe6ff 22%, rgba(79,216,255,.55) 44%, rgba(30,110,160,.2) 72%, rgba(79,216,255,0)); animation: acrespira 3.4s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#ac .orbe.feliz i { background: radial-gradient(closest-side, #f2fff9 0, #9df8da 22%, rgba(92,242,194,.55) 44%, rgba(30,130,100,.2) 72%, rgba(92,242,194,0)); }
+#ac .orbe.ojo i { background: radial-gradient(closest-side, #fffaf0 0, #ffd694 22%, rgba(255,179,65,.55) 44%, rgba(150,90,20,.2) 72%, rgba(255,179,65,0)); }
+#ac .orbe.habla i { animation: achabla .92s cubic-bezier(.45,.05,.25,1) infinite; }
+#ac .orbe svg { position: absolute; left: 0; top: 0; width: 112px; height: 112px; }
+#ac .frase { left: 80px; width: 1760px; top: 128px; height: 100px; display: flex; align-items: center; justify-content: center; text-align: center; text-wrap: balance; font-weight: 400; font-size: 40px; line-height: 49px; color: #fff; }
+
+#ac .vista { left: 0; top: 0; width: 1920px; height: 1080px; animation: acentra 480ms cubic-bezier(.22,1,.36,1); }
+#ac .vista.sale { animation: acsale 260ms cubic-bezier(.45,.05,.25,1) forwards; }
+#ac .corte { clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px); }
+#ac .panel { background: linear-gradient(160deg, rgba(79,216,255,.10), rgba(6,18,30,.82) 42%, rgba(2,7,12,.94)); }
+#ac svg.borde { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#ac .pie { left: 84px; right: 84px; top: 968px; height: 56px; display: flex; justify-content: space-between; align-items: center; font-size: 34px; white-space: nowrap; color: #c6dcea; }
+#ac .pie .di b { font-weight: 500; color: #5cf2c2; }
+#ac .pie kbd { font: 500 32px Saira, sans-serif; color: #e4f5ff; border: 2px solid #2b7aa8; border-radius: 8px; padding: 2px 14px; margin: 0 12px 0 30px; }
+
+/* el plato es el núcleo */
+#ac .nucleo { position: absolute; }
+#ac .nucleo svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+#ac .nucleo .gira { transform-origin: 50% 50%; animation: acgira 90s linear infinite; } #ac .nucleo .gira.r { animation-duration: 140s; animation-direction: reverse; }
+#ac .nucleo .foto { position: absolute; left: 10%; top: 10%; width: 80%; height: 80%; border-radius: 50%; background-repeat: no-repeat; animation: aclate 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#ac .nucleo .tres { position: absolute; left: 9%; top: 9%; width: 82%; height: 82%; animation: aclate 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#ac .nucleo .brasa { position: absolute; left: 12%; top: 12%; width: 76%; height: 76%; border-radius: 50%; animation: acrespira 3.4s cubic-bezier(.45,.05,.25,1) infinite alternate; background: radial-gradient(closest-side, #effcff 0, #8fe6ff 20%, rgba(79,216,255,.55) 42%, rgba(30,110,160,.22) 70%, rgba(79,216,255,0)); }
+#ac .nucleo .brasa.suave { background: radial-gradient(closest-side, rgba(79,216,255,.42), rgba(30,110,160,.26) 62%, rgba(79,216,255,0)); }
+#ac .nucleo .dentro { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; text-shadow: 0 0 22px #04283c, 0 0 22px #04283c; }
+#ac .dentro b { font-weight: 200; font-size: 190px; line-height: .9; } #ac .dentro.t b { font-size: 136px; } #ac .dentro.t.l b { font-size: 100px; } #ac .dentro span { font-weight: 400; font-size: 38px; }
+#ac .aro { transition: stroke-dashoffset 1s linear; }
+
+/* botones y foco */
+#ac .botones { left: 0; width: 1920px; display: flex; justify-content: center; }
+#ac .bot { flex: none; height: 84px; padding: 0 40px; margin: 0 12px; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 400; color: #d5e8f4; white-space: nowrap; background: linear-gradient(160deg, rgba(79,216,255,.16), rgba(6,18,30,.92)); transition: transform 260ms cubic-bezier(.2,.8,.2,1), opacity 200ms; cursor: pointer; }
+#ac.espera .bot.on, #ac.espera .num.on { opacity: .7; }
+#ac .bot .r { font-style: normal; }
+#ac .bot.on, #ac .num.on { color: #fff; font-weight: 500; transform: translateY(-6px) scale(1.04); background: linear-gradient(160deg, rgba(79,216,255,.62), rgba(12,72,112,.96)); }
+
+/* 1 · se abre todo */
+#ac .aviso { text-align: center; padding-top: 22px; transition: transform 260ms cubic-bezier(.2,.8,.2,1); cursor: pointer; } #ac .aviso.on { transform: translateY(-8px) scale(1.02); } #ac .aviso.on .panel { background: linear-gradient(160deg, rgba(79,216,255,.44), rgba(12,60,94,.94)); }
+#ac .aviso b { display: block; font-weight: 400; font-size: 44px; line-height: 54px; color: #fff; white-space: nowrap; } #ac .aviso span { font-size: 34px; color: #5cf2c2; } #ac .aviso span.ojo { color: #ffb341; }
+/* 2 · qué cocinamos */
+#ac .item { left: 710px; top: 232px; width: 500px; height: 500px; transition: transform 460ms cubic-bezier(.2,.8,.2,1), opacity 380ms; cursor: pointer; }
+#ac .lado.l { left: 280px; } #ac .lado.r { left: 1220px; }
+#ac .lado { top: 676px; width: 420px; text-align: center; font-size: 36px; line-height: 42px; color: #c6dcea; }
+#ac .elegido { left: 410px; width: 1100px; top: 736px; text-align: center; }
+#ac .elegido h1 { font-weight: 300; font-size: 68px; line-height: 78px; color: #fff; white-space: nowrap; } #ac .elegido p { font-size: 40px; line-height: 52px; font-weight: 400; } #ac .elegido p.c { font-weight: 300; color: #c6dcea; }
+#ac .hay { color: #5cf2c2; } #ac .mira { color: #8fdcff; } #ac .falta { color: #ff7a84; } #ac .sin { color: #a9c6d9; }
+/* 3 · el plato y para cuántos */
+#ac .cifra { width: 590px; height: 226px; }
+#ac .cifra h3 { position: absolute; left: 40px; top: 24px; font-weight: 500; font-size: 40px; line-height: 48px; }
+#ac .cifra b { position: absolute; left: 36px; top: 74px; font-weight: 200; font-size: 128px; line-height: 128px; color: #fff; } #ac .cifra b em { font: 300 44px Saira, sans-serif; margin-left: 10px; color: #c6dcea; }
+#ac .cifra p { position: absolute; right: 40px; top: 96px; text-align: right; font-size: 34px; line-height: 44px; color: #c6dcea; } #ac .cifra p u { display: block; text-decoration: none; font-weight: 400; font-size: 54px; line-height: 58px; color: #fff; }
+#ac .cifra .barra { position: absolute; left: 0; top: 20px; bottom: 0; width: 8px; }
+#ac .tiempos { left: 660px; width: 600px; top: 716px; text-align: center; font-size: 36px; line-height: 44px; color: #c6dcea; }
+#ac .num { flex: none; width: 126px; height: 126px; margin: 0 11px; display: flex; align-items: center; justify-content: center; font-size: 74px; font-weight: 200; color: #d5e8f4; background: linear-gradient(160deg, rgba(79,216,255,.16), rgba(6,18,30,.92)); transition: transform 260ms cubic-bezier(.2,.8,.2,1); cursor: pointer; } #ac .num.on { font-weight: 400; }
+/* 4 · las cantidades */
+#ac .mesa { left: 72px; width: 1776px; top: 240px; height: 606px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; }
+#ac .ing { position: relative; margin: 8px 12px; text-align: center; white-space: nowrap; }
+#ac .ing .tx { position: relative; }
+#ac .ing .tapa { position: absolute; left: 20px; right: 0; top: 0; height: 6px; background: currentColor; }
+#ac .ing h3 { font-weight: 400; font-size: 36px; line-height: 42px; color: #e4f5ff; } #ac .ing b { display: block; font-weight: 300; font-size: 64px; line-height: 66px; color: #fff; } #ac .ing p { font-size: 32px; line-height: 38px; color: #c6dcea; } #ac .ing p.e { font-weight: 400; color: inherit; }
+#ac .ing img { position: absolute; left: 8px; top: 50px; width: 190px; height: 190px; } #ac .ing.foto .tx { position: absolute; left: 186px; right: 8px; top: 26px; } #ac .ing.foto h3 { font-size: 38px; line-height: 50px; } #ac .ing.foto b { font-size: 66px; line-height: 78px; } #ac .ing.foto p { line-height: 44px; } #ac .ing.foto p.e { white-space: normal; line-height: 36px; }
+#ac .ing.chica { padding-top: 18px; } #ac .ing.dos { padding-top: 12px; } #ac .ing.dos h3, #ac .ing.dos h3 .aj { line-height: 36px; } #ac .ing.dos b { font-size: 46px; line-height: 50px; } #ac .ing.alta { padding-top: 46px; } #ac .ing.alta b { font-size: 78px; line-height: 92px; } #ac .ing.alta p { line-height: 44px; }
+/* 5 · los pasos */
+#ac .hoja { top: 244px; width: 600px; height: 570px; } #ac .hoja h3 { position: absolute; left: 0; right: 0; top: 28px; text-align: center; font: 400 32px/40px Michroma, sans-serif; color: #8fdcff; }
+#ac .hoja .txt { position: absolute; left: 40px; right: 40px; top: 84px; bottom: 26px; display: flex; align-items: center; justify-content: center; text-align: center; color: #fff; }
+#ac .hoja .ahora { font-size: 60px; line-height: 1.26; }
+#ac .hoja .usa { width: 100%; } #ac .hoja .usa div { height: 128px; border-top: 2px solid rgba(79,216,255,.26); padding-top: 14px; } #ac .hoja .usa div:first-child { border: 0; } #ac .hoja .usa .nada { height: auto; } #ac .hoja .usa b { display: block; font-weight: 300; font-size: 58px; line-height: 60px; } #ac .hoja .usa span { font-size: 36px; line-height: 40px; color: #a9d6ec; }
+/* 6 · servir, 7 · quiénes, 8 · cierre */
+#ac .kc { text-align: center; font-size: 34px; line-height: 40px; color: #ffd0b4; white-space: nowrap; }
+#ac .parte { position: relative; flex: none; width: 480px; height: 124px; margin: 0 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 40px; font-weight: 400; }
+#ac .quien { top: 246px; width: 420px; height: 500px; text-align: center; transition: transform 260ms cubic-bezier(.2,.8,.2,1); cursor: pointer; } #ac .quien.on { transform: translateY(-8px) scale(1.02); } #ac .quien.on .panel { background: linear-gradient(160deg, rgba(79,216,255,.44), rgba(12,60,94,.94)); }
+#ac .quien h2 { position: absolute; left: 0; right: 0; top: 40px; font-weight: 400; font-size: 58px; line-height: 64px; } #ac .quien b { position: absolute; left: 0; right: 0; top: 122px; font-weight: 200; font-size: 190px; line-height: 190px; color: #fff; } #ac .quien p { position: absolute; left: 24px; right: 24px; top: 340px; font-size: 36px; line-height: 46px; color: #c6dcea; }
+#ac .quien.va h2 { color: #5cf2c2; }
+#ac .fin { top: 270px; width: 560px; height: 560px; text-align: center; } #ac .fin h3 { position: absolute; left: 0; right: 0; top: 48px; font: 400 32px/40px Michroma, sans-serif; color: #8fdcff; } #ac .fin b em { font: 300 44px Saira, sans-serif; margin-left: 12px; color: #c6dcea; } #ac .fin > b { position: absolute; left: 0; right: 0; top: 130px; font-weight: 200; font-size: 128px; line-height: 140px; color: #fff; white-space: nowrap; } #ac .fin p { position: absolute; left: 30px; right: 30px; top: 288px; font-size: 38px; line-height: 1.3; color: #c6dcea; } #ac .fin p .q { font-weight: 500; color: #5cf2c2; }
+#ac .fin .gastos { position: absolute; left: 0; right: 0; top: 100px; height: 440px; display: flex; flex-direction: column; justify-content: center; } #ac .gastos div { margin: 14px 0; font-size: 40px; line-height: 50px; color: #c6dcea; } #ac .gastos b { display: block; font-weight: 200; font-size: 112px; line-height: 116px; color: #fff; }
+#ac .varios div { margin: 6px 0; font-size: 36px; line-height: 42px; } #ac .varios b { font-size: 52px; line-height: 54px; }
+/* el texto que se ajusta a su cuadro */
+#ac .aj { display: inline-block; text-decoration: none; vertical-align: middle; line-height: 1.22; } #ac .aj.entero { white-space: normal; text-wrap: balance; } #ac .usa .aj { line-height: 1; }
+#ac .nombre { left: 0; width: 1920px; top: 236px; text-align: center; font-size: 48px; font-weight: 400; line-height: 60px; white-space: nowrap; }
+@keyframes acentra { from { opacity: 0; transform: scale(.965); } to { opacity: 1; transform: none; } }
+@keyframes acsale { to { opacity: 0; transform: scale(1.02); } }
+@keyframes acluz { from { transform: scale(.94); } to { transform: scale(1.05); } }
+@keyframes acgira { to { transform: rotate(360deg); } }
+@keyframes aclate { from { transform: scale(.985); } to { transform: scale(1.015); } }
+@keyframes acrespira { from { opacity: .62; transform: scale(.93); } to { opacity: 1; transform: scale(1.04); } }
+@keyframes achabla { 0% { transform: scale(.92); } 22% { transform: scale(1.2); } 44% { transform: scale(1); } 68% { transform: scale(1.13); } 100% { transform: scale(.92); } }
+/* color: cada estado tiñe su tarjeta, y en el saludo el núcleo grande es el que habla */
+#ac .ing.hay .panel { background: linear-gradient(170deg, rgba(92,242,194,.24), rgba(8,40,40,.62) 40%, rgba(2,10,14,.95)); } #ac .ing.mira .panel { background: linear-gradient(170deg, rgba(79,176,255,.30), rgba(8,34,58,.66) 40%, rgba(2,8,14,.95)); }
+#ac .ing.falta .panel { background: linear-gradient(170deg, rgba(255,122,132,.32), rgba(58,14,24,.66) 40%, rgba(12,4,8,.95)); } #ac .ing.sin .panel { background: linear-gradient(170deg, rgba(143,176,198,.22), rgba(16,30,42,.66) 40%, rgba(4,8,12,.95)); }
+#ac .quien.va .panel { background: linear-gradient(170deg, rgba(92,242,194,.30), rgba(8,46,44,.7) 42%, rgba(2,10,14,.95)); }
+#ac.saludo .orbe { opacity: 0; } #ac.saludo .frase { top: 92px; height: 130px; font-size: 56px; line-height: 64px; font-weight: 300; }
+#ac.saludo .centro .brasa { animation: achabla 1.1s cubic-bezier(.45,.05,.25,1) 5, acrespira 3.4s cubic-bezier(.45,.05,.25,1) 5.5s infinite alternate; }

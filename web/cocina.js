@@ -12,7 +12,7 @@
     raiz.id = 'cocina';
     document.body.appendChild(raiz);
 
-    var COSAS = [], RECETAS = [], COSA = {}, D = null, M = null, est = {}, cant = {}, corrido = 0;
+    var COSAS = [], RECETAS = [], PLATOS = {}, AVISOS = {}, COSA = {}, D = null, M = null, est = {}, cant = {}, corrido = 0;
     var NOMBRE = {hay: 'Hay', poco: 'Queda poco', falta: 'Falta'};
     var CUANDO = {primera: 'Primera comida', almuerzo: 'Almuerzo', cena: 'Cena', todo: 'Todo el día'};
     var ALEXA = {'alexa-sala': 'Alexa de la sala', 'alexa-cuarto': 'Alexa del cuarto'};
@@ -26,7 +26,6 @@
     function lista(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]; }
     function baja(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
     function mil(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/, ' '); }
-    function media(n) { return n % 1 ? (n > 1 ? Math.floor(n) : '') + '½' : String(n); }
     function reloj2(s) {
       function dos(n) { return ('0' + n).slice(-2); }
       return s >= 3600 ? Math.floor(s / 3600) + ':' + dos(Math.floor(s / 60) % 60) + ':' + dos(s % 60) : Math.floor(s / 60) + ':' + dos(s % 60);
@@ -65,13 +64,11 @@
     function marcadas() { var n = 0; cada(COSAS, function (c) { if (est[c.id]) n++; }); return n; }
     function sinRevisar() { return COSAS.filter(function (x) { return !est[x.id]; }); }
     function recetaDe(id) { return RECETAS.filter(function (r) { return r.id === id; })[0]; }
-    function corta(r) { return r.nombre.replace(/ con bistec| en crema de rocoto/, ''); }
 
     // los timers
     function ahora() { return Date.now() + corrido; }
     function quedan(t) { return t.fin ? Math.max(0, Math.ceil((Date.parse(t.fin) - ahora()) / 1000)) : t.quedan || 0; }
     function timerDe(id, cual) { return ((D && D.timers) || []).filter(function (t) { return t.receta === id && t.cual === cual; })[0]; }
-    function delPaso(r, n) { var o = []; cada(r.timers || [], function (d, i) { if (d.paso === n) o.push({def: d, cual: i}); }); return o; }
 
     // lo que falta comer
     /** «faltan 105 g», «12 g de más», «listo». */
@@ -87,10 +84,11 @@
     var luz = el('ab luz', raiz), arriba = el('ab', raiz), hora = el('ab hora', raiz), corren = el('ab corren', raiz), vista = null;
     var sono = el('ab sono', raiz), aviso = el('ab aviso corte', raiz), avisoT = 0;
     var abierta = false, sonando = null;
-    function pintaHora() { var d = new Date(); hora.textContent = op.hora || d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+    function queHora() { var d = new Date(); return op.hora || d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+    function pintaHora() { hora.textContent = queHora(); }
     function di(t) { aviso.textContent = t; aviso.className = 'ab aviso corte on'; clearTimeout(avisoT); avisoT = setTimeout(function () { aviso.className = 'ab aviso corte'; }, 4200); }
 
-    var S = {en: 'despensa', tab: 0, arriba: false, col: 0, i: 0, op: 0, re: 0, receta: null, n: 0, id: '', num: null, cola: null, chip: 0, cual: 0, musica: '', comio: [0, 0, 0], deReceta: false};
+    var S = {en: 'despensa', tab: 0, arriba: false, col: 0, i: 0, op: 0, re: 0, id: '', num: null, cola: null, deReceta: false};
     var TABS = ['Despensa', 'Qué cocino', 'Recetas', 'Hoy', 'Música'], VISTA = ['despensa', 'cocino', 'recetas', 'hoy', 'musica'];
     function cabeza(titulo) {
       arriba.innerHTML = titulo ? '<div class="ab titulo">' + esc(titulo) + '</div>' : '<div class="ab tabs"></div>';
@@ -127,11 +125,13 @@
         s += '<path d="M' + p(a, R) + 'A' + R + ' ' + R + ' 0 ' + (b - a > 180 ? 1 : 0) + ' 1 ' + p(b, R) + '" fill="none" stroke="' + (i < van ? color : 'rgba(79,216,255,.2)') + '" stroke-width="' + (i < van ? 1.9 : 1.1) + '"/>';
       }
       for (i = 0; i < 72; i++) rayas += '<path d="M' + p(i * 5, 42.6) + 'L' + p(i * 5, i % 6 ? 43.6 : 44.6) + '" stroke="rgba(143,220,255,.5)" stroke-width=".3"/>';
-      if (r && r.plato) {
-        var pl = el('plato', n), z = r.id === 'revuelto-toro' ? ['102%', '50% 45%'] : ['106%', '50% 53%'];
+      var z = r && imagen(r);
+      if (z && z.tam) {
+        var pl = el('plato', n);
         caja(pl, d * 0.1, d * 0.1, d * 0.8, d * 0.8);
-        pl.style.backgroundImage = 'url(' + r.plato + ')'; pl.style.backgroundSize = z[0] + ' auto'; pl.style.backgroundPosition = z[1];
-      } else caja(el('brasa', n), d * 0.14, d * 0.14, d * 0.72, d * 0.72);
+        pl.style.backgroundImage = 'url(' + z.url + ')'; pl.style.backgroundSize = z.tam + ' auto'; pl.style.backgroundPosition = z.pos;
+      } else if (z) { pl = el('tres', n, '', 'img'); pl.src = z.url; pl.alt = ''; }
+      else caja(el('brasa', n), d * 0.14, d * 0.14, d * 0.72, d * 0.72);
       n.insertAdjacentHTML('beforeend', '<svg class="gira" viewBox="0 0 100 100">' + rayas + '</svg><svg class="gira r" viewBox="0 0 100 100"><path d="M' + p(20, 49.6) + 'A49.6 49.6 0 0 1 ' + p(70, 49.6) + 'M' + p(200, 49.6) + 'A49.6 49.6 0 0 1 ' + p(232, 49.6) + '" fill="none" stroke="rgba(143,220,255,.6)" stroke-width=".4"/></svg><svg viewBox="0 0 100 100">' + s + '</svg>');
       if (texto) el('dentro', n, texto);
       return n;
@@ -239,8 +239,8 @@
       el('ab quedan', vista); var c = el('ab carril', vista);
       cada(orden, function (o, i) {
         var d = dicho(o.t), e = el('opcion', c); e.style.left = i * 440 + 'px';
-        nucleo(e, 400, o.r, o.t.total, o.t.listo, {hay: '#5cf2c2', poco: '#5cf2c2', falta: '#ffb341', sin: '#8fdcff'}[d[0]], o.r.plato ? '' : '<div class="num" style="font-size:110px">' + o.r.minutos + '</div><div class="de">min</div>');
-        el('', e, esc(corta(o.r)), 'h2'); el(d[0], e, esc(d[1]), 'p');
+        nucleo(e, 400, o.r, o.t.total, o.t.listo, {hay: '#5cf2c2', poco: '#5cf2c2', falta: '#ffb341', sin: '#8fdcff'}[d[0]], imagen(o.r) ? '' : '<div class="num" style="font-size:110px">' + o.r.minutos + '</div><div class="de">min</div>');
+        el('', e, esc(PLATOS[o.r.id][0].corto), 'h2'); el(d[0], e, esc(d[1]), 'p');
         toca(e, function () { S.arriba = false; S.op = i; });
       });
       focoCocino();
@@ -257,10 +257,11 @@
     // MARK: - Recetas, con su nutrición por porción
 
     function recetas() {
-      nueva(1390, 480); cabeza(); el('ab foco-caja', vista);
+      nueva(1390, 480); cabeza(); el('ab cuantas', vista);
+      var rollo = el('rollo', el('ab lista', vista)); el('ab foco-caja', rollo);
       cada(RECETAS, function (r, i) {
-        var f = el('fila', vista, '<h2>' + esc(r.nombre.replace(' en crema de rocoto', '')) + '</h2><p>' + CUANDO[r.cuando[0]] + ' · ' + r.minutos + ' min · ' + (r.porciones > 1 ? r.porciones + ' porciones' : '1 porción') + '</p>');
-        f.style.top = 186 + i * 124 + 'px';
+        var f = el('fila', rollo, '<h2>' + esc(r.nombre.replace(' en crema de rocoto', '')) + '</h2><p>' + CUANDO[r.cuando[0]] + ' · ' + r.minutos + ' min · ' + (r.porciones > 1 ? r.porciones + ' porciones' : '1 porción') + '</p>');
+        f.style.top = i * 124 + 'px';
         toca(f, function () { if (!S.arriba && S.re === i) return false; S.arriba = false; S.re = i; });
       });
       el('ab ficha', vista); focoRecetas();
@@ -269,12 +270,15 @@
       return '<div><b>~' + r.kcal + '</b>kcal</div><div><b>' + (r.proteina || 0) + '</b>g proteína</div><div><b>' + r.carbos + '</b>g carbos</div><div><b>' + r.grasa + '</b>g grasa</div>';
     }
     function focoRecetas() {
-      cada(vista.querySelectorAll('.fila'), function (e, i) { e.className = 'fila toca' + (i === S.re && !S.arriba ? ' on' : ''); });
-      mueveFoco(84, 186 + S.re * 124, 850, 116, !S.arriba);
+      var y0 = Math.max(0, Math.min(RECETAS.length - 6, S.re - 3)), aba = RECETAS.length - y0 - 6;
+      vista.querySelector('.rollo').style.transform = 'translateY(' + -y0 * 124 + 'px)';
+      cada(vista.querySelectorAll('.fila'), function (e, i) { e.className = 'fila toca' + (i === S.re && !S.arriba ? ' on' : i < y0 || i > y0 + 5 ? ' lejos' : ''); });
+      mueveFoco(0, S.re * 124, 850, 116, !S.arriba);
+      vista.querySelector('.cuantas').textContent = (y0 ? '▲ ' + y0 + ' más' : '') + (y0 && aba > 0 ? '   ' : '') + (aba > 0 ? '▼ ' + aba + ' más' : '');
       var r = RECETAS[S.re], v = vista.querySelector('.ficha'), d = dicho(tiene(r)), t = D && D.hoy[0];
       vista.removeChild(v);
       v = caja(el('ab ficha', vista), 1010, 180, 826, 760); v.style.animation = 'entra 380ms cubic-bezier(.22,1,.36,1)';
-      caja(nucleo(v, 430, r, r.pasos.length, r.pasos.length, '#4fd8ff', r.plato ? '' : '<div class="num" style="font-size:140px">' + r.minutos + '</div><div class="de">min</div>'), 198, 0);
+      caja(nucleo(v, 430, r, r.pasos.length, r.pasos.length, '#4fd8ff', imagen(r) ? '' : '<div class="num" style="font-size:140px">' + r.minutos + '</div><div class="de">min</div>'), 198, 0);
       var c = caja(el('ab', v), 0, 450, 826, 310);
       el('cifras', c, cifras(r));
       el('estado', c, 'Por porción' + (t && t.meta && r.kcal > 50 ? ' · el ' + Math.round(100 * r.kcal / t.meta.kcal[1]) + ' % del día de Tony' : '')).style.cssText = 'margin-top:16px;font-size:36px;font-weight:300;color:#c6dcea';
@@ -348,120 +352,54 @@
         if (!j) return;
         var antes = JSON.stringify(M); M = j;
         if (JSON.stringify(j) === antes || !abierta) return;
-        if (S.en === 'musica') musica(); else if (S.en === 'cocinar') pintaNota();
+        if (S.en === 'musica') musica(); else if (S.en === 'guia') ac.pinta(false);
       });
     }
 
-    // MARK: - Cocinar: sacar las cosas, los pasos con sus timers y quién comió
+    // MARK: - A cocinar: la receta entera, de elegirla a servirla, la pinta acocinar.js
 
-    function cocinar() {
-      var r = S.receta, N = r.pasos.length, n = S.n;
-      nueva(400, 520); cabeza(r.nombre);
-      if (n === 0) return saca(r, N);
-      if (n > N) return final(r);
-      var suyos = delPaso(r, n), t = r.pasos[n - 1], z = t.length > 190 ? 50 : t.length > 120 ? 58 : 70;
-      caja(nucleo(vista, 580, null, N, n, '#4fd8ff', ' ', suyos.length > 0), 110, 215);
-      el('ab paso', vista, '<p style="font-size:' + z + 'px">' + esc(t) + '</p>');
-      var c = el('ab chips', vista);
-      cada(suyos, function (x, i) { toca(el('chip corte', c), function () { S.chip = i; }); });
-      toca(el('chip corte', c, n < N ? 'Siguiente' : 'Terminé'), function () { S.chip = suyos.length; });
-      toca(el('chip corte nota', c), function () { S.chip = suyos.length + 1; });
-      var des = n < N ? (r.pasos[n].match(/^.*?[.:](?=\s|$)/) || [r.pasos[n]])[0] : '';
-      el('ab despues', vista, n < N ? '<b>Después:</b> ' + esc(des) : '<b>Es el último paso.</b>');
-      S.chip = suyos.length;
-      for (var k = suyos.length - 1; k >= 0; k--) if (!timerDe(r.id, suyos[k].cual)) S.chip = k;
-      pintaNota(); focoCocinar();
-    }
-    function pintaNota() { var e = vista.querySelector('.nota'); if (e) e.textContent = M && M.suena && M.suena.sonando ? '♪ Suena' : '♪'; }
-    function focoCocinar() {
-      if (S.n === 0) return focoSaca();
-      if (S.n > S.receta.pasos.length) return focoFinal();
-      pintaPaso();
-      var suyos = delPaso(S.receta, S.n), x = suyos[S.chip], t = x && timerDe(S.receta.id, x.cual), n = suyos.length;
-      var ok = x ? (t ? 'pausar o ajustar' : x.def.ajustar ? 'poner los minutos' : 'empezar el timer') : S.chip === n ? (S.n < S.receta.pasos.length ? 'siguiente paso' : 'terminar') : 'música';
-      pie('', [['OK', ok], S.chip ? ['◀ ▶', 'moverte'] : ['◀', S.n > 1 ? 'paso anterior' : 'ingredientes'], ['Atrás', 'salir']]);
-    }
-    /** Lo que cambia cada segundo en un paso: el núcleo y las fichas de sus timers. */
-    function pintaPaso() {
-      var r = S.receta, suyos = delPaso(r, S.n), dentro = vista.querySelector('.dentro'), aro = vista.querySelector('.aro');
-      cada(vista.querySelectorAll('.chips .chip'), function (e, i) {
-        var x = suyos[i], t = x && timerDe(r.id, x.cual), cls = 'chip corte toca' + (i === S.chip ? ' on' : '') + (i === suyos.length + 1 ? ' nota' : '');
-        if (x) {
-          var q = t ? quedan(t) : x.def.segundos, h = '<b>' + reloj2(q) + '</b>' + esc(x.def.nombre) + (t && !t.fin ? ' · pausa' : '');
-          if (t && t.fin) cls += q ? ' corre' : ' listo';
-          if (e.innerHTML !== h) e.innerHTML = h;
-        }
-        if (e.className !== cls) e.className = cls;
+    /** La foto o el dibujo de una receta; null: sus minutos. */
+    function imagen(r) { return r.plato ? {url: r.plato, tam: r.id === 'revuelto-toro' ? '102%' : '106%', pos: r.id === 'revuelto-toro' ? '50% 45%' : '50% 53%'} : r.tres ? {url: r.tres} : null; }
+    var ac = window.AuroraACocinar.crear({
+      datos: function () { return D; }, musica: function () { return M; },
+      receta: recetaDe, cosa: function (id) { return COSA[id].corto; }, plato: function (id, n) { return PLATOS[id][n - 1]; }, platos: function (id) { return PLATOS[id]; }, corto: function (id) { return PLATOS[id][0].corto; }, imagen: imagen,
+      hora: queHora, reloj: reloj2, timer: timerDe, quedan: quedan,
+      /** Los que corren en otro paso (o en otra receta): [nombre, segundos]. */
+      corren: function (aqui) {
+        var o = [], g = D.guia;
+        cada(D.timers, function (t) { var r = recetaDe(t.receta); if (r && r.timers[t.cual] && !(g && g.receta === t.receta && aqui.indexOf(t.cual) >= 0)) o.push([r.timers[t.cual].nombre, quedan(t)]); });
+        return o;
+      },
+      /** Lo que le queda del día, en renglones. */
+      queda: function (p) {
+        var k = kcalQuedan(p), f = Math.round(p.meta.proteina - p.comido.proteina);
+        return ['<b class="q">' + (/quedan/.test(k) ? 'Te ' + k + ' kcal' : k.charAt(0).toUpperCase() + k.slice(1)) + '</b>'].concat(f > 0 ? ['y ' + (f > 1 ? 'faltan ' : 'falta ') + f + '\u00a0g de proteína.'] : ['y ya tienes tu proteína.']);
+      },
+      mueve: function (b, luego) { manda('guia', b, function (j) { if (j) llega(j); luego(j); }); },
+      mueveTimer: mueveTimer,
+      empezo: ponMusica,
+      habla: function (t, fin) { op.habla(t, fin); },
+      clic: function () { if (Date.now() - teclaOk < 400) return false; clic = Date.now(); op.sonido('abrir'); return true; },
+      abre: function (parte, deReceta) { ac.cerrar(); raiz.className = 've'; S.tab = VISTA.indexOf(parte); S.arriba = false; S.deReceta = !!deReceta; S.i = S.op = S.col = 0; ir(parte); },
+      sale: cerrar,
+      /** Terminó: se pausa la música y Aurora vuelve a su inicio. */
+      fin: function () { manda('fin', {}); D.guia = D.cocina = null; cerrar(); },
+      deja: function () { manda('fin', {}); D.guia = D.cocina = null; cerrar(); }
+    });
+    function guia(b) { raiz.className = 've guia'; S.en = 'guia'; corren.innerHTML = ''; ac.abrir(b); clearTimeout(sondeo); sondeo = setTimeout(sondea, 2500); }
+    /** Al empezar con el control, la lista de cocinar entra en la Alexa de este cuarto. Con la voz la pone la Alexa. */
+    function ponMusica() {
+      if (!M || !M.conectada || !M.conLista || M.suena && M.suena.sonando) return;
+      manda('musica', {accion: 'poner', destino: SALA ? 'alexa-sala' : 'alexa-cuarto'}, function (j) {
+        if (j) M = j;
+        if (!j || j.motivo) di('Spotify no contesta en la Alexa. Seguimos con la receta.');
+        ac.pinta(false);
       });
-      if (!suyos.length) { dentro.innerHTML = '<div class="num">' + S.n + '</div><div class="de">de ' + r.pasos.length + '</div>'; return; }
-      // en el núcleo, el que está en foco; si no, el que corre y acaba antes; si no, el primero
-      var m = suyos[S.chip];
-      if (!m) cada(suyos, function (x) { var t = timerDe(r.id, x.cual), a = m && timerDe(r.id, m.cual); if (t && t.fin && (!a || quedan(t) < quedan(a))) m = x; });
-      m = m || suyos[0];
-      var t2 = timerDe(r.id, m.cual), s = t2 ? quedan(t2) : m.def.segundos, txt = reloj2(s);
-      dentro.innerHTML = '<div class="tiempo' + (txt.length > 5 ? ' largo' : '') + '">' + txt + '</div><div class="de">paso ' + S.n + ' de ' + r.pasos.length + '</div>';
-      aro.setAttribute('stroke-dashoffset', 295.3 * (1 - (t2 ? s / Math.max(1, t2.total) : 1)));
-      aro.setAttribute('stroke', t2 && t2.fin ? '#5cf2c2' : t2 ? '#ffb341' : '#4fd8ff');
     }
-
-    function saca(r, N) {
-      caja(nucleo(vista, 580, r, N, 0, '#4fd8ff', ''), 110, 215);
-      el('ab saca', vista, '<h1>Saca esto</h1><ul>' + r.ingredientes.map(function (i) { return '<li><i class="' + (est[i.cosa] || 'sin') + '"></i>' + esc(COSA[i.cosa].corto) + '<em>' + esc(i.cuanto.replace('cucharadas', 'cdas')) + '</em></li>'; }).join('') + '</ul>');
-      if (r.ingredientes.length > 12) cada(vista.querySelectorAll('.saca li'), function (e) { e.style.height = '84px'; });
-      var con = M && M.conectada && M.conLista;
-      if (S.musica && !con) S.musica = '';
-      if (con) toca(el('ab musica corte', vista), function (deClic) { if (deClic) hace('abajo'); return false; });
-      focoSaca();
-    }
-    function focoSaca() {
-      var e = vista.querySelector('.musica');
-      if (e) e.textContent = S.musica ? '♪ ' + ALEXA[S.musica] : '♪ Sin música';
-      pie(esc(dicho(tiene(S.receta))[1]), [['OK', 'empezar']].concat(e ? [['▲ ▼', 'música']] : [], [['Atrás', 'salir']]));
-    }
-
-    function final(r) {
-      S.op = 0; S.comio = [0, 0, 0];
-      caja(nucleo(vista, 580, r, 1, 1, '#5cf2c2', ''), 110, 215);
-      el('ab final', vista, '<h1>Listo. Buen provecho.</h1><p>' + esc(r.truco || '') + '</p><p>Cada porción: ~' + r.kcal + ' kcal · ' + (r.proteina || 0) + ' g proteína · ' + r.carbos + ' g carbos · ' + r.grasa + ' g grasa</p>');
-      cada(D.hoy, function (p, i) { var e = el('ab comio corte', vista); e.style.left = 760 + i * 364 + 'px'; toca(e, function (deClic) { S.op = i; if (deClic) { S.comio[i] = (S.comio[i] + 0.5) % 4.5; foco(); return false; } }); });
-      focoFinal();
-    }
-    function focoFinal() {
-      var r = S.receta;
-      cada(vista.querySelectorAll('.comio'), function (e, i) {
-        var p = D.hoy[i], n = S.comio[i];
-        e.className = 'ab comio corte toca' + (i === S.op ? ' on' : '');
-        e.innerHTML = '<h2>' + esc(p.nombre) + '</h2><b>' + (n ? media(n) : '0') + '</b><span>' + (n > 1 || !n ? 'porciones' : 'porción') + '</span><span>' + (n ? '+' + mil(r.kcal * n) + ' kcal' : 'no comió') + '</span><span>' + (p.meta ? kcalQuedan(p, r.kcal * n).replace(' a ', '–') : 'meta por llenar') + '</span>';
-      });
-      pie('¿Quién comió, y cuánto?', [['◀ ▶', 'quién'], ['▲ ▼', 'porciones'], ['OK', 'guardar y terminar']]);
-    }
-    function termina() {
-      var r = S.receta;
-      cada(D.hoy, function (p, i) { if (S.comio[i]) manda('comi', {persona: p.id, receta: r.id, porciones: S.comio[i]}, function (j) { if (j) D.hoy = j.hoy; else di('No pude guardar lo que comió ' + p.nombre + '.'); if (S.en === 'hoy') hoy(); }); });
-      manda('fin', {}); D.cocina = null;
-      S.tab = S.comio.some(Boolean) ? 3 : S.tab; ir(VISTA[S.tab]);
-    }
-
-    // MARK: - Ajustar un timer
-
-    function opcionesTimer() {
-      var t = timerDe(S.receta.id, S.cual), mas = [['+1 minuto', 'mas'], ['−1 minuto', 'menos']];
-      return [t ? (t.fin ? ['Pausar', 'pausar'] : ['Seguir', 'seguir']) : ['Empezar', 'empezar']].concat(mas, t ? [['Quitar', 'quitar']] : []);
-    }
-    function timer() {
-      nueva(960, 380); cabeza(S.receta.nombre);
-      var o = opcionesTimer(), c = el('ab opciones', vista), ancho = o.length * 444 - 24;
-      el('ab grande', vista, '<h1></h1><p>' + esc(S.receta.timers[S.cual].nombre) + (S.receta.timers[S.cual].ajustar ? ' · pon lo que diga el paquete' : '') + '</p>');
-      cada(o, function (x, i) { var e = el('marca chica corte', c, x[0]); e.style.left = (1752 - ancho) / 2 + i * 444 + 'px'; toca(e, function () { S.op = i; }); });
-      S.op = Math.min(S.op, o.length - 1);
-      focoTimer();
-    }
-    function focoTimer() { enciende('.marca'); pintaTimer(); pie('Sigue corriendo aunque cambies de paso', [['◀ ▶', 'elegir'], ['OK', 'hacerlo'], ['Atrás', 'a la receta']]); }
-    function pintaTimer() { var t = timerDe(S.receta.id, S.cual); vista.querySelector('.grande h1').textContent = reloj2(t ? quedan(t) : S.receta.timers[S.cual].segundos); }
     function mueveTimer(receta, cual, accion, luego) {
       puestos[receta + cual] = true;
       manda('timer', {receta: receta, cual: cual, accion: accion}, function (j) {
-        if (j) { corrido = Date.parse(j.ahora) - Date.now(); D.timers = j.timers; } else di('No pude mover el timer. Prueba de nuevo.');
+        if (j) { corrido = Date.parse(j.ahora) - Date.now(); D.timers = j.timers; } else di('No pude mover el reloj. Prueba de nuevo.');
         pulso(); if (luego) luego(!!j);
       });
     }
@@ -472,41 +410,44 @@
     function suena(t) {
       var r = recetaDe(t.receta), d = r.timers[t.cual];
       sonando = t; sonVeces = 0;
+      var dilo = AVISOS[t.receta][t.cual];
       sono.innerHTML = '<div class="ab ola"></div><div class="ab ola dos"></div><h1 class="ab">¡Listo! ' + esc(d.nombre) + '</h1><p class="ab">' + (d.hasta ? 'Mira cómo va: puede necesitar hasta ' + reloj2(d.hasta) + '. · ' : '') + esc(r.nombre) + '</p>';
       var c = el('ab chips', sono), a = el('chip corte on toca', c, 'OK · Apagar'), b = el('chip corte toca', c, '▶ · Un minuto más');
       a.onclick = function () { apaga('quitar'); }; b.onclick = function () { apaga('mas'); };
-      sono.className = 'ab sono on'; raiz.className = 've';
+      sono.className = 'ab sono on'; raiz.className = S.en === 'guia' && abierta ? 've guia' : 've';
       clearInterval(sonT);
       // suena donde se cocina o donde se puso; en la otra tele solo se ve (puede haber alguien durmiendo)
       var conSonido = abierta || puestos[t.receta + t.cual];
       function toque() { if (conSonido && sonVeces++ < 24) op.sonido('timer'); }
-      toque(); sonT = setInterval(toque, 2500);
+      toque();
+      // lo dice la tele si se cocina con su control; si se le habla a la Alexa, solo suena
+      if (conSonido && !(D.guia && D.guia.canal === 'voz')) setTimeout(function () { if (sonando === t) op.habla(dilo, function () {}); }, 1100);
+      sonT = setInterval(toque, 2500);
     }
     function calla() { sonando = null; clearInterval(sonT); sono.className = 'ab sono'; if (!abierta) raiz.className = ''; }
-    function apaga(accion) { var t = sonando; if (!t) return; calla(); D.timers = D.timers.filter(function (x) { return x !== t; }); mueveTimer(t.receta, t.cual, accion); }
+    function apaga(accion) { var t = sonando; if (!t) return; calla(); if (accion === 'quitar') ac.hecho(t); D.timers = D.timers.filter(function (x) { return x !== t; }); mueveTimer(t.receta, t.cual, accion); }
 
     /** Cada segundo, solo si algo corre o la pantalla está abierta. */
     function pulso() {
       if (op.fuera && op.fuera()) { if (sonando) calla(); if (abierta) cerrar(); return; }   // la alarma de la mañana, o la tele que se apaga
       if (!D) return;
-      var otros = [], listo = null, actual = abierta && S.en === 'cocinar' && S.receta;
+      var otros = [], listo = null;
       cada(D.timers, function (t) {
         var r = recetaDe(t.receta); if (!r || !r.timers[t.cual]) return;
         if (t.fin && !quedan(t)) { listo = listo || t; return; }
-        if (!(actual && actual.id === t.receta && r.timers[t.cual].paso === S.n)) otros.push('<span>' + esc(r.timers[t.cual].nombre) + '<b>' + reloj2(quedan(t)) + '</b></span>');
+        otros.push('<span>' + esc(r.timers[t.cual].nombre) + '<b>' + reloj2(quedan(t)) + '</b></span>');
       });
       if (sonando && !D.timers.some(function (t) { return t.receta === sonando.receta && t.cual === sonando.cual && t.fin && !quedan(t); })) calla();   // lo apagaron en otra pantalla
       if (listo && !sonando && op.puede()) suena(listo);
       if (!abierta) return;
+      if (S.en === 'guia') return ac.tic();
       var h = otros.slice(0, 3).join(''); if (corren.innerHTML !== h) corren.innerHTML = h;
-      if (actual && S.n > 0 && S.n <= actual.pasos.length) pintaPaso();
-      if (S.en === 'timer') pintaTimer();
     }
     setInterval(function () { pintaHora(); if (abierta || (D && D.timers.length)) pulso(); }, 1000);
 
     // MARK: - Leer y mandar
 
-    var cambios = 0, enCamino = 0, sondeo = 0, musicaEn = 0;
+    var cerrada = '', cambios = 0, enCamino = 0, sondeo = 0, musicaEn = 0;
     function manda(ruta, cuerpo, luego) {
       var yo = ++cambios; enCamino++;
       op.api.post(ruta, cuerpo, function (j) { enCamino--; if (luego && (ruta !== 'timer' || !j || yo === cambios || !enCamino)) luego(j); });
@@ -528,8 +469,9 @@
         var otra = JSON.stringify([antes.despensa.estados, antes.despensa.modo]) !== JSON.stringify([d.estados, d.modo]), come = JSON.stringify(antes.hoy) !== JSON.stringify(j.hoy);
         if (/^(despensa|vacia|cocino|recetas)$/.test(S.en) && (otra || (come && S.en === 'recetas'))) DIBUJA[S.en]();
         else if (S.en === 'hoy' && come) hoy();
-        // el paso lo movió el celular, la otra tele o Alexa
-        else if (S.en === 'cocinar' && S.n && j.cocina && j.cocina.receta === S.receta.id && S.n <= S.receta.pasos.length && antes.cocina && antes.cocina.paso !== j.cocina.paso && j.cocina.paso !== S.n) { S.n = j.cocina.paso; cocinar(); }
+        // la receta la movió la Alexa, el celular o la otra tele: esta la sigue; si la dejaron, se cierra
+        else if (S.en === 'guia') { if (antes.guia && !j.guia) return cerrar(); ac.pinta(false); }
+        else if (deVoz(j.guia, j.ahora) && !(antes.guia && antes.guia.actualizado === j.guia.actualizado)) guia();
       }
       pulso();
     }
@@ -537,17 +479,22 @@
       if (COSAS.length) return luego(true);
       op.api.get('catalogo', function (j) {
         if (!j) return luego(false);
-        COSAS = j.cosas; RECETAS = j.recetas;
+        COSAS = j.cosas; RECETAS = j.recetas; PLATOS = j.platos; AVISOS = j.avisos;
         cada(COSAS, function (c) { COSA[c.id] = c; c.corto = c.nombre.replace(/ \(.*| para el ceviche| en bolsitas| en agua| natural| entero| magro| descremada o light| light$/g, ''); });
         // la foto viaja con la app; una receta nueva sale con sus minutos hasta la próxima instalación
-        cada(RECETAS, function (r) { if (!r.foto) return; var im = new Image(); r.plato = 'recetas/' + r.foto.split('/').pop(); im.onerror = function () { r.plato = null; if (abierta && /^(cocino|recetas)$/.test(S.en)) DIBUJA[S.en](); }; im.src = r.plato; });
+        cada(RECETAS, function (r) {
+          var im = new Image(), k = r.foto ? 'plato' : 'tres';
+          r[k] = 'recetas/' + (r.foto ? r.foto.split('/').pop() : r.id + '.webp');
+          im.onerror = function () { r[k] = null; if (!abierta) return; if (/^(cocino|recetas)$/.test(S.en)) DIBUJA[S.en](); else if (S.en === 'guia') ac.repinta(); };
+          im.src = r[k];
+        });
         luego(true);
       });
     }
     /** Abierta, cada 4 s; cerrada, cada minuto, por si alguien puso un timer desde el celular. Con la app tapada, nada. */
     function sondea() {
       clearTimeout(sondeo);
-      sondeo = setTimeout(sondea, abierta ? 4000 : 60000);
+      sondeo = setTimeout(sondea, abierta ? (S.en === 'guia' ? 2500 : 4000) : 60000);
       if (document.hidden) return;
       catalogo(function (ok) { if (ok) refresca(function (bien) { if (!bien && abierta && !D) sinRed(); }); else if (abierta) sinRed(); });
       if (abierta && Date.now() > musicaEn) { musicaEn = Date.now() + (M && M.conectada ? 9000 : 60000); leeMusica(); }
@@ -561,70 +508,23 @@
 
     // MARK: - El control
 
-    var DIBUJA = {despensa: despensa, vacia: despensa, cocino: cocino, recetas: recetas, hoy: hoy, sabe: sabe, musica: musica, marcar: marcar, cocinar: cocinar, timer: timer};
-    var FOCO = {despensa: focoDespensa, vacia: focoVacia, cocino: focoCocino, recetas: focoRecetas, hoy: focoHoy, musica: focoMusica, marcar: focoMarcar, cocinar: focoCocinar, timer: focoTimer};
+    var DIBUJA = {despensa: despensa, vacia: despensa, cocino: cocino, recetas: recetas, hoy: hoy, sabe: sabe, musica: musica, marcar: marcar};
+    var FOCO = {despensa: focoDespensa, vacia: focoVacia, cocino: focoCocino, recetas: focoRecetas, hoy: focoHoy, musica: focoMusica, marcar: focoMarcar};
     function ir(en) { S.en = en; DIBUJA[en](); pulso(); }
     function foco() { if (VISTA.indexOf(S.en) >= 0 || S.en === 'vacia') cabeza(S.en === 'musica' && S.deReceta ? 'Música para cocinar' : ''); if (FOCO[S.en]) FOCO[S.en](); }
     function tab(d) { var t = S.tab + d; if (t < 0 || t >= TABS.length) return; S.tab = t; S.i = S.op = S.col = 0; S.deReceta = false; ir(VISTA[t]); }
-    function empieza(r) { S.receta = r; S.n = 0; if (!S.musica && M && ALEXA[M.ultimo]) S.musica = M.ultimo; ir('cocinar'); }
-    function aPaso(n) {
-      var r = S.receta;
-      if (S.n === 0 && n === 1) {
-        manda('empezar', {receta: r.id, musica: S.musica || null}, function (j) { if (!j) return di('Sin conexión: los pasos siguen aquí, pero no en el celular.'); D.cocina = j.cocina; if (j.musica && !j.musica.ok) di(POR_QUE[j.musica.motivo] || 'La receta sigue sin música.'); musicaEn = 0; });
-      } else if (n >= 1 && n <= r.pasos.length) manda('paso', {como: {paso: n}});
-      S.n = n; cocinar(); pulso();
-    }
 
     function hace(k) {
       var iz = k === 'izq', de = k === 'der', ar = k === 'arr', ab = k === 'abajo', ok = k === 'ok', at = k === 'atras', o;
       if (S.en === 'sinred') { if (at) cerrar(); return; }
       if (S.en === 'sabe') { if (at || ok) ir('hoy'); return; }
-      if (S.en === 'cocinar') {
-        var r = S.receta, N = r.pasos.length;
-        if (at) return ir(VISTA[S.tab]);
-        if (S.n === 0) {
-          if (ok || de) return aPaso(1);
-          if ((ar || ab) && vista.querySelector('.musica')) { o = ['', 'alexa-sala', 'alexa-cuarto']; S.musica = o[(o.indexOf(S.musica) + (ab ? 1 : 2)) % 3]; focoSaca(); }
-          return;
-        }
-        if (S.n > N) {
-          if (iz) { if (S.op) S.op--; else return aPaso(N); }
-          if (de && S.op < 2) S.op++;
-          if (ar) S.comio[S.op] = Math.min(4, S.comio[S.op] + 0.5);
-          if (ab) S.comio[S.op] = Math.max(0, S.comio[S.op] - 0.5);
-          return ok ? termina() : focoFinal();
-        }
-        var suyos = delPaso(r, S.n), x = suyos[S.chip];
-        if (iz) { if (S.chip) S.chip--; else return aPaso(S.n - 1); }
-        if (de && S.chip < suyos.length + 1) S.chip++;
-        if (ok && x) {
-          if (x.def.ajustar && !timerDe(r.id, x.cual) || timerDe(r.id, x.cual)) { S.cual = x.cual; S.op = 0; return ir('timer'); }
-          var paso = S.n;
-          return mueveTimer(r.id, x.cual, 'empezar', function (bien) {
-            if (!bien || S.en !== 'cocinar' || S.n !== paso) return;
-            S.chip = suyos.length; for (var q = suyos.length - 1; q >= 0; q--) if (!timerDe(r.id, suyos[q].cual)) S.chip = q;
-            focoCocinar();
-          });
-        }
-        if (ok && S.chip === suyos.length) return aPaso(S.n + 1);
-        if (ok) { S.deReceta = true; S.arriba = false; S.op = 0; return ir('musica'); }
-        return focoCocinar();
-      }
-      if (S.en === 'timer') {
-        o = opcionesTimer();
-        if (at) return ir('cocinar');
-        if (iz && S.op) S.op--; if (de && S.op < o.length - 1) S.op++;
-        if (!ok) return focoTimer();
-        var que = o[S.op][1];
-        return mueveTimer(S.receta.id, S.cual, que, function () { if (S.en !== 'timer') return; if (que === 'mas' || que === 'menos') { var i = S.op; timer(); S.op = i; focoTimer(); } else ir('cocinar'); });
-      }
       if (S.en === 'marcar') {
         if (at) { S.cola = null; return ir('despensa'); }
         if (iz && S.op) S.op--; if (de && S.op < 2) S.op++;
         if ((ar || ab) && COSA[S.id].cantidad) S.num = Math.max(0, Math.min(99, (S.num || 0) + (ar ? 1 : -1)));
         return ok ? guarda() : focoMarcar();
       }
-      if (S.en === 'musica' && S.deReceta && at) { S.deReceta = false; return ir('cocinar'); }
+      if (S.en === 'musica' && S.deReceta && at) { S.deReceta = false; return guia(); }
       if (S.arriba) {
         if (iz) return tab(-1); if (de) return tab(1);
         if (at) return cerrar();
@@ -640,8 +540,8 @@
         if (ok && o[S.op]) { di('Un momento'); return manda('musica', o[S.op][1], function (j) { if (!j) return di('No contesta. Prueba de nuevo.'); M = j; aviso.className = 'ab aviso corte'; if (S.en === 'musica') musica(); }); }
         return foco();
       }
-      if (S.en === 'cocino') { if (iz && S.op) S.op--; if (de && S.op < orden.length - 1) S.op++; if (ar) S.arriba = true; return ok ? empieza(orden[S.op].r) : foco(); }
-      if (S.en === 'recetas') { if (ar) { if (S.re) S.re--; else S.arriba = true; } if (ab && S.re < RECETAS.length - 1) S.re++; return ok ? empieza(RECETAS[S.re]) : foco(); }
+      if (S.en === 'cocino') { if (iz && S.op) S.op--; if (de && S.op < orden.length - 1) S.op++; if (ar) S.arriba = true; return ok ? guia({haz: 'plato', receta: orden[S.op].r.id}) : foco(); }
+      if (S.en === 'recetas') { if (ar) { if (S.re) S.re--; else S.arriba = true; } if (ab && S.re < RECETAS.length - 1) S.re++; return ok ? guia({haz: 'plato', receta: RECETAS[S.re].id}) : foco(); }
       // despensa
       var n = S.col < 3 ? porCol[S.col].length : 0;
       if (ok) { if (S.col === 3) return revisa(); S.id = porCol[S.col][S.i].id; S.cola = null; return ir('marcar'); }
@@ -673,23 +573,23 @@
       if (que === 'ok') { if (Date.now() - clic < 400) return true; teclaOk = Date.now(); }
       if (sonando) { if (que === 'ok' || que === 'atras') apaga('quitar'); else if (que === 'der') apaga('mas'); return true; }
       op.sonido(que === 'ok' ? 'abrir' : que === 'atras' ? 'cerrar' : que === 'izq' || que === 'arr' ? 'antes' : 'despues');
-      hace(que);
+      if (S.en === 'guia') ac.hace(que); else hace(que);
       return true;
     }
     raiz.addEventListener('wheel', function (e) { e.preventDefault(); if (e.deltaY && !sonando && /^(despensa|recetas)$/.test(S.en)) hace(e.deltaY > 0 ? 'abajo' : 'arr'); });
 
-    /** `p`: {parte: 'despensa'|'cocino'|'recetas'|'hoy'|'musica', receta: id}. Sin nada, sigue la receta que se está cocinando. */
+    /** `p`: {parte: 'despensa'|'cocino'|'recetas'|'hoy'|'musica', receta: id}, o {voz: true} si la abre la Alexa. Sin nada, «A cocinar» (o la receta que ya está en el fuego). */
     function entra(p) {
-      var r = p.receta && recetaDe(p.receta), c = D.cocina, t = VISTA.indexOf(p.parte);
+      var r = p.receta && recetaDe(p.receta), t = VISTA.indexOf(p.parte);
       S.arriba = false; S.deReceta = false; S.cola = null; S.i = S.op = S.col = 0;
-      if (r) { S.tab = 2; S.re = RECETAS.indexOf(r); return empieza(r); }
-      if (t < 0 && c && recetaDe(c.receta)) { S.tab = 2; S.receta = recetaDe(c.receta); S.re = RECETAS.indexOf(S.receta); S.n = c.paso; return ir('cocinar'); }
-      S.tab = Math.max(0, t); ir(VISTA[S.tab]);
+      if (r) return guia({haz: 'plato', receta: r.id});
+      if (t < 0) return guia(p.voz ? null : {haz: 'abre'});
+      S.tab = t; ir(VISTA[t]);
     }
     function abrir(p) {
       p = p || {};
       abierta = true; raiz.className = 've'; pintaHora(); musicaEn = 0;
-      S.en = ''; nueva(960, 420); cabeza('Despensa y recetas');
+      S.en = ''; nueva(960, 420); cabeza('Un momento');
       // entra con lo de ahora (el celular o Alexa pudieron mover la receta); si la red tarda, con lo último que se supo
       var ya = false;
       function pasa(bien) { if (ya || !abierta) return; if (!D) { if (!bien) sinRed(); return; } ya = true; entra(p); }
@@ -698,7 +598,15 @@
       clearTimeout(sondeo); sondeo = setTimeout(sondea, 4000);
       leeMusica(); musicaEn = Date.now() + 9000;
     }
-    function cerrar() { abierta = false; corren.innerHTML = ''; if (!sonando) raiz.className = ''; if (op.alCerrar) op.alCerrar(); }
+    /** Lo último lo movió la voz, hace menos de tres minutos, y no se cerró aquí después: la tele que esté a la vista se abre. */
+    function deVoz(g, ahora) { return g && g.fase && g.canal === 'voz' && g.actualizado > cerrada && Date.parse(ahora) - Date.parse(g.actualizado) < 180000; }
+    function mira() {
+      if (abierta || document.hidden || !op.puede()) return;
+      op.api.get('guia', function (g) { if (g && deVoz(g, g.ahora) && !abierta && op.puede()) op.pide({voz: true}); });
+    }
+    setInterval(mira, 8000);
+    document.addEventListener('visibilitychange', mira);
+    function cerrar() { if (D && D.guia) cerrada = D.guia.actualizado; ac.cerrar(); S.en = ''; abierta = false; corren.innerHTML = ''; if (!sonando) raiz.className = ''; if (op.alCerrar) op.alCerrar(); }
 
     sondeo = setTimeout(sondea, op.espera || 8000);
     return {abrir: abrir, cerrar: cerrar, abierta: function () { return abierta; }, tecla: tecla, S: S};

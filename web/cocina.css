@@ -53,6 +53,7 @@
 #cocina .nucleo .gira { transform-origin: 50% 50%; animation: gira 90s linear infinite; }
 #cocina .nucleo .gira.r { animation-duration: 140s; animation-direction: reverse; }
 #cocina .nucleo .plato { position: absolute; border-radius: 50%; background-size: cover; animation: late 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate; }
+#cocina .nucleo .tres { position: absolute; left: 9%; top: 9%; width: 82%; height: 82%; animation: late 5.2s cubic-bezier(.45,.05,.25,1) infinite alternate; }
 #cocina .nucleo .brasa { position: absolute; border-radius: 50%; animation: brasa 3.4s cubic-bezier(.45,.05,.25,1) infinite alternate;
   background: radial-gradient(closest-side, #effcff 0, #8fe6ff 20%, rgba(79,216,255,.55) 42%, rgba(30,110,160,.22) 70%, rgba(79,216,255,0)); }
 #cocina .nucleo .dentro { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
@@ -73,7 +74,9 @@
 #cocina .opcion p { font-size: 40px; line-height: 1.15; margin-top: 10px; font-weight: 400; }
 
 /* recetas */
-#cocina .fila { position: absolute; left: 84px; width: 850px; height: 116px; padding: 13px 34px 0; }
+#cocina .lista { left: 84px; top: 186px; width: 850px; height: 740px; overflow: hidden; } #cocina .cuantas { right: 84px; top: 128px; font-size: 32px; line-height: 40px; color: #a3c3d8; white-space: pre; }
+#cocina .fila.lejos { visibility: hidden; }
+#cocina .fila { position: absolute; left: 0; width: 850px; height: 116px; padding: 13px 34px 0; }
 #cocina .fila h2 { font-weight: 300; font-size: 42px; line-height: 1.1; white-space: nowrap; } #cocina .fila.on h2 { font-weight: 400; color: #fff; }
 #cocina .fila p { font-size: 32px; color: #a3c3d8; line-height: 1.25; white-space: nowrap; } #cocina .fila.on p { color: #d8efff; }
 #cocina .cifras { display: flex; justify-content: center; }
@@ -81,22 +84,10 @@
 #cocina .cifras b { display: block; font-weight: 200; font-size: 78px; line-height: 1; color: #f1faff; }
 #cocina .estado { text-align: center; font-size: 40px; font-weight: 400; line-height: 1.2; }
 
-/* paso a paso */
-#cocina .paso { left: 760px; width: 1076px; top: 184px; height: 424px; display: flex; align-items: center; }
-#cocina .paso p { font-weight: 300; line-height: 1.2; color: #fff; }
-#cocina .despues { left: 760px; width: 1076px; top: 790px; border-top: 2px solid rgba(79,216,255,.3); padding-top: 26px; font-size: 36px; line-height: 1.3; color: #a3c3d8; }
-#cocina .despues b { font-weight: 500; color: #8fdcff; }
 #cocina .num { font-weight: 200; font-size: 210px; line-height: .86; color: #fff; text-shadow: 0 0 34px rgba(0,30,50,.9); }
 #cocina .de { font-size: 44px; font-weight: 400; color: #fff; text-shadow: 0 0 14px #04283c, 0 0 14px #04283c; }
-#cocina .saca { left: 760px; top: 176px; width: 1076px; }
-#cocina .saca h1, #cocina .centro h1 { font-weight: 200; font-size: 76px; line-height: 1.05; }
-#cocina .saca ul { list-style: none; display: flex; flex-wrap: wrap; margin-top: 26px; }
-#cocina .saca li { width: 50%; height: 88px; display: flex; align-items: center; font-size: 38px; white-space: nowrap; }
-#cocina .saca li i { flex: none; width: 20px; height: 20px; border-radius: 50%; margin-right: 22px; background: #5cf2c2; }
-#cocina .saca li i.poco { background: #ffb341; } #cocina .saca li i.falta { background: #ff7a84; } #cocina .saca li i.sin { background: none; border: 3px solid #a3c3d8; }
-#cocina .saca li em { font-style: normal; color: #a3c3d8; margin-left: 14px; font-size: 34px; }
-
-/* marcar una cosa, vacía y fin */
+#cocina .centro h1 { font-weight: 200; font-size: 76px; line-height: 1.05; }
+/* marcar una cosa, y vacía */
 #cocina .centro { left: 760px; width: 1076px; top: 215px; height: 580px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
 #cocina .centro p { font-size: 44px; line-height: 1.3; color: #c6dcea; margin-top: 26px; }
 #cocina .boton { display: inline-block; margin-top: 46px; font-size: 44px; font-weight: 500; color: #fff; padding: 20px 46px; background: linear-gradient(160deg, rgba(79,216,255,.5), rgba(12,60,94,.9)); }
@@ -110,20 +101,18 @@
 
 #cocina.ve { opacity: 1; visibility: visible; transition: opacity 320ms cubic-bezier(.22,1,.36,1), visibility 0s; }
 #cocina .toca { cursor: pointer; }
+/* «A cocinar» se ve en #ac, debajo; de aquí solo quedan el reloj que suena y los avisos */
+#cocina.guia { background: none; pointer-events: none; } #cocina.guia > .ab { visibility: hidden; } #cocina.guia > .sono.on, #cocina.guia > .aviso.on { visibility: visible; pointer-events: auto; }
 
-/* los timers: el anillo del núcleo se vacía, y los que corren en otra parte van bajo la hora */
+/* los relojes que corren van bajo la hora */
 #cocina .corren { right: 84px; top: 132px; font-size: 34px; line-height: 44px; font-weight: 400; color: #8fdcff; white-space: nowrap; }
 #cocina .corren span { margin-left: 34px; } #cocina .corren b { font-weight: 500; color: #fff; margin-left: 12px; }
 #cocina .aro { transition: stroke-dashoffset 1s linear; }
-#cocina .tiempo { font-weight: 200; font-size: 170px; line-height: 1; color: #fff; text-shadow: 0 0 34px rgba(0,30,50,.9); }
-#cocina .tiempo.largo { font-size: 128px; }
 #cocina .chips { left: 760px; top: 646px; width: 1076px; height: 100px; display: flex; }
 #cocina .chip { height: 100px; padding: 0 28px; margin-right: 16px; display: flex; align-items: center; font-size: 36px; white-space: nowrap; color: #d5e8f4; opacity: .86;
   background: linear-gradient(160deg, rgba(79,216,255,.12), rgba(6,18,30,.9)); transition: transform 240ms cubic-bezier(.2,.8,.2,1), opacity 240ms; }
 #cocina .chip b { font-weight: 300; font-size: 54px; margin-right: 18px; color: #fff; }
 #cocina .chip.on { opacity: 1; transform: translateY(-6px); color: #fff; font-weight: 500; background: linear-gradient(160deg, rgba(79,216,255,.5), rgba(12,60,94,.95)); }
-#cocina .chip.corre b { color: #8fdcff; } #cocina .chip.listo b { color: #5cf2c2; }
-#cocina .musica { left: 110px; top: 836px; width: 580px; height: 84px; line-height: 84px; text-align: center; font-size: 36px; white-space: nowrap; background: linear-gradient(160deg, rgba(79,216,255,.14), rgba(6,18,30,.9)); }
 #cocina .sono { left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0,6,10,.985); opacity: 0; visibility: hidden; transition: opacity 320ms, visibility 0s linear 320ms; }
 #cocina .sono.on { opacity: 1; visibility: visible; transition: opacity 320ms, visibility 0s; }
 #cocina .sono .ola { left: 660px; top: 90px; width: 600px; height: 600px; border-radius: 50%; border: 4px solid #5cf2c2; animation: ola 1.8s cubic-bezier(.22,1,.36,1) infinite; }
@@ -146,13 +135,7 @@
 #cocina .sabe { left: 84px; right: 84px; top: 200px; } #cocina .sabe div { display: flex; align-items: center; height: 178px; border-top: 2px solid rgba(79,216,255,.24); }
 #cocina .sabe h2 { flex: none; width: 480px; font-weight: 300; font-size: 58px; } #cocina .sabe p { font-size: 42px; line-height: 1.25; color: #c6dcea; }
 
-/* el final: quién comió */
-#cocina .final { left: 760px; width: 1076px; top: 176px; } #cocina .final h1 { font-weight: 200; font-size: 76px; line-height: 1.05; } #cocina .final p { font-size: 36px; line-height: 1.3; color: #c6dcea; margin-top: 16px; }
-#cocina .comio { top: 560px; width: 348px; height: 350px; text-align: center; padding-top: 22px; opacity: .86; background: linear-gradient(160deg, rgba(79,216,255,.1), rgba(6,18,30,.9)); transition: transform 240ms cubic-bezier(.2,.8,.2,1), opacity 240ms; }
-#cocina .comio.on { opacity: 1; transform: translateY(-8px); background: linear-gradient(160deg, rgba(79,216,255,.42), rgba(12,60,94,.95)); }
-#cocina .comio h2 { font-weight: 400; font-size: 42px; line-height: 1.1; } #cocina .comio b { display: block; font-weight: 200; font-size: 104px; line-height: 1.1; color: #fff; } #cocina .comio span { display: block; font-size: 32px; line-height: 1.2; color: #d5e8f4; }
-
-/* música, y ajustar un timer */
+/* música */
 #cocina .suena { left: 84px; right: 84px; top: 250px; text-align: center; } #cocina .suena h1, #cocina .suena p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #cocina .suena h1 { font-weight: 200; font-size: 118px; line-height: 1.2; } #cocina .suena p { font-size: 46px; line-height: 1.3; color: #a3c3d8; margin-top: 14px; } #cocina .suena p.ojo { color: #ffc46b; font-size: 40px; }
 #cocina .marca.chica { width: 420px; height: 210px; font-size: 46px; line-height: 1.15; padding: 0 30px; display: flex; align-items: center; justify-content: center; }
