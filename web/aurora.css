@@ -437,7 +437,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .col:last-child { margin-right: 0; }
 #aurora .dia .col > .etq { font-size: 16px; color: #a3c3d8; padding-bottom: 16px; border-bottom: 1px solid rgba(18,80,122,.9); margin-bottom: 10px; }
 #aurora .dia .nums { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-#aurora .dia .n { width: 50%; padding: 14px 0 12px; }
+#aurora .dia .n { width: 50%; padding: 14px 14px 12px 0; }
 #aurora .dia .n .red { font-family: Michroma, sans-serif; font-size: 16px; letter-spacing: .08em; color: #a3c3d8; text-transform: uppercase; }
 #aurora .dia .n.oro .red { color: #d9c18f; }
 #aurora .dia .n .v { margin-right: 14px; font-family: PlexMono, monospace; font-weight: 300; font-size: 34px; color: #f1faff; margin-top: 4px; }

@@ -53,6 +53,8 @@ window.mideTextos = function (alcance, cuarto) {
         r.setStart(nodo, w1.index); r.setEnd(nodo, w1.index + w1[0].length); var ts = [].filter.call(r.getClientRects(), function (q) { return q.width > .5; });
         if (ts.length > 1 && Math.abs(ts[0].top - ts[ts.length - 1].top) > px * .5) di('palabra partida', w1[0]);
       }
+      // and never over the frame at the foot of «Tu salud»
+      if ((c = e.closest('.pagina')) && !e.closest('.medico') && (c = c.querySelector('.medico'))) { k = c.getBoundingClientRect(); if (y1 > k.top - 4) di('pisa el recuadro de abajo', texto); }
       // 6. a list ends above the keys at the foot
       if ((c = e.closest('.lista')) && (a = document.querySelector('.vista:not(.sale) .pie')) && y1 > a.getBoundingClientRect().top) di('pisa el pie', texto);
       rs.forEach(function (q) { var y = (q.top + q.bottom) / 2; lineas.push([q.left, q.right, y - px * .36, y + px * .36, texto, e]); });

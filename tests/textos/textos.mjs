@@ -81,7 +81,7 @@ async function tele(t) {
     if (fotos && (r.mal.length || process.env.TODAS)) await p.screenshot({ path: path.join(fotos, `${t} ${nombre}`.replace(/[^\wáéíóúñ -]+/gi, '_').slice(0, 90) + '.png') });
     if (r.mal.length) { mal++; console.log(`✗ ${t} · ${nombre}\n    ${r.mal.slice(0, 6).join('\n    ')}${r.mal.length > 6 ? `\n    … y ${r.mal.length - 6} más` : ''}`); }
   }
-  await p.goto(O + '/index.html?vuelve=1&alerta=0'); await p.waitForFunction(() => window.__A && /listo/.test(document.querySelector('#aurora').className) && window.__A('row.length'));
+  await p.goto(O + '/index.html?vuelve=1&alerta=0'); await p.waitForFunction(() => window.__A && /listo/.test(document.querySelector('#aurora').className) && window.__A('row.length && feedAt'));   // with the Razer's answer in: a late one would draw over the made-up data
   await p.addStyleTag({ content: '*,*:before,*:after{animation:none!important;transition:none!important}.chispa,.onda,.toque{display:none!important}' + (process.argv.includes('--rompe') ? '.t-itch *{white-space:nowrap!important}' : '') });
   // it moves only when told: no turns, no reading, no resting by itself
   await A(`rotaOk = function () { return false; }; loadFeed = function () {}; loadWeather = function () {}; mirarReposo = function () {}; prepaint = function () {}; clearInterval(tk.timer); unstage(); 1`);
@@ -91,6 +91,7 @@ async function tele(t) {
     if (!mio()) continue;
     const si = (n) => SOLO.test(`${k} ${n}`), v = cuarto && !d.reloj ? { ...d, reloj: EXTREMOS.largo.reloj } : cuarto ? d : (({ salud, dinero, crecer, reloj, ...r }) => r)(d);
     await A(`feed = __v[0]; feedAt = Date.now(); render(feed); clearInterval(tk.timer); 1`, v);
+    await A('window.__puesto = feed; 1');
     // the home: every headline, every card on each side, at the top and at the bottom of its reach
     const titulares = await A('tk.list.length'), cartas = await A('ROT.list.length');
     if (si('titular')) for (let i = 0; i < titulares; i++) { await A('turnHeadline(); clearInterval(tk.timer); 1'); await mira(`${k} titular ${i + 1}`, '.ahora .lin.ve'); }
@@ -114,6 +115,7 @@ async function tele(t) {
       for (let i = 0; i < n; i++) { await A(`__t[__v[0]].frase = fraseDe(__t[__v[0]], 9); despertar(2, {hora: '10:47', temas: __t}, __v[0]); 1`, i); await mira(`${k} despierta ${q} ${i + 1}`, '.despierta'); }
       await A(`despertar(1, {hora: '10:47', temas: [{tema: '', frase: ''}]}, 0); 1`); await mira(`${k} despierta llama`, '.despierta'); await A('mananaFin(); 1');
     }
+    if (await A('feed !== __puesto')) { mal++; console.log(`✗ ${t} · ${k}: otros datos llegaron encima y no se probó nada`); }
   }
   if (mio() && SOLO.test('fijas inicio')) {
     await A(`weather = {t: -18, words: 'tormenta eléctrica con granizo fuerte'}; lastMinute = -1; tick(); flash({title: 'Administrador de archivos y dispositivos'}); 1`);

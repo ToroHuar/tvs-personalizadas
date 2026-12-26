@@ -649,11 +649,12 @@
   /** Tu día: each column down to the foot of the screen; what doesn't fit whole waits for its turn on the home. */
   var DEJA = [['.noti', 1], ['.pend', 1], ['.vid', 1], ['.paso:not(.actual) .su', 0], ['.subs', 0], ['.semanas', 0], ['.pago', 1], ['.portal', 1], ['.n', 1]];
   function encajaDia(hoja) {
-    var l = hoja.querySelectorAll('.col'), i, y, e, lejos = !SALA || hoja !== dia;   // read from the bed: nothing under 32 px
+    var l = hoja.querySelectorAll('.col'), i, m, lejos = !SALA || hoja !== dia;   // read from the bed: nothing under 32 px
+    function arriba(e) { for (var y = 0; e && e !== root; e = e.offsetParent) y += e.offsetTop; return y; }
     for (i = 0; i < l.length; i++) {
       if (!l[i].offsetHeight) continue;
-      for (y = 0, e = l[i]; e && e !== root; e = e.offsetParent) y += e.offsetTop;
-      Texto.cabe(l[i], {alto: 1050 - y, piso: lejos ? 32 : 18, ancha: lejos ? 25 : 16, quita: DEJA});
+      m = l[i].parentNode.querySelector('.medico');   // or down to what his doctor should see, at the foot
+      Texto.cabe(l[i], {alto: (m ? arriba(m) - 12 : 1050) - arriba(l[i]), piso: lejos ? 32 : 18, ancha: lejos ? 25 : 16, quita: DEJA});
     }
   }
   function xf(e, x, y, s, o) {
