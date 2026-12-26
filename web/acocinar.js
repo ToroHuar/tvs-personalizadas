@@ -15,7 +15,7 @@
   function crear(op) {
     var raiz = document.createElement('div'); raiz.id = 'ac'; document.body.appendChild(raiz);
     var S = {en: '', b: 0, re: '', q: 0, n: 1, comen: [0, 0, 0, 0], sub: '', cual: 0, pide: '', mira: '', hoja: -1};
-    var abierta = false, vista = null, botones = [], clave = '', dicho = '', calla = 0, ocupado = 0, hechos = {};
+    var abierta = false, vista = null, botones = [], clave = '', dicho = '', calla = 0, ocupado = 0, hechos = {}, ensayo = null, previas = {}, asienta = 0, callado = false;
 
     // MARK: - Ayudas
 
@@ -52,23 +52,25 @@
       function q(a, k) { a = (a - 90) * Math.PI / 180; return (50 + k * Math.cos(a)).toFixed(2) + ' ' + (50 + k * Math.sin(a)).toFixed(2); }
       if (aro) s = '<circle cx="50" cy="50" r="47" fill="none" stroke="rgba(79,216,255,.22)" stroke-width="1.2"/><circle class="aro" cx="50" cy="50" r="47" fill="none" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="295.3" stroke-dashoffset="0" transform="rotate(-90 50 50)"/>';
       else for (i = 0; i < de; i++) { var a = i * paso + hueco / 2, b = de === 1 ? 359.9 : (i + 1) * paso - hueco / 2; s += '<path d="M' + q(a, 47) + 'A47 47 0 ' + (b - a > 180 ? 1 : 0) + ' 1 ' + q(b, 47) + '" fill="none" stroke="' + (i < van ? color : 'rgba(79,216,255,.24)') + '" stroke-width="' + (i < van ? 2.1 : 1.2) + '"/>'; }
-      for (i = 0; i < 72; i++) ray += '<path d="M' + q(i * 5, 42.6) + 'L' + q(i * 5, i % 6 ? 43.6 : 44.6) + '" stroke="rgba(143,220,255,.55)" stroke-width=".3"/>';
+      for (i = 0; i < 72; i++) ray += 'M' + q(i * 5, 42.6) + 'L' + q(i * 5, i % 6 ? 43.6 : 44.6);
       el('brasa' + (im ? ' suave' : ''), n);
-      if (im && im.tam) { var f = el('foto', n); f.style.backgroundImage = 'url(' + im.url + ')'; f.style.backgroundSize = im.tam + ' auto'; f.style.backgroundPosition = im.pos; }
-      else if (im) { var g = el('tres', n, '', 'img'); g.src = im.url; g.alt = ''; }
+      if (im) {   // la foto ya está abierta en cocina.js: volver a abrirla en cada pantalla se nota en la LG
+        var f = el(im.tam ? 'foto' : 'tres', n);
+        if (!op.foto(im.url, f, d * 0.82)) { f.style.backgroundImage = 'url(' + im.url + ')'; if (im.tam) { f.style.backgroundSize = im.tam + ' auto'; f.style.backgroundPosition = im.pos; } }
+      }
       else if (r && !texto) texto = '<b style="font-size:' + Math.round(d * 0.3) + 'px">' + r.minutos + '</b><span>min</span>';
-      n.insertAdjacentHTML('beforeend', '<svg class="gira" viewBox="0 0 100 100">' + ray + '</svg><svg class="gira r" viewBox="0 0 100 100"><path d="M' + q(20, 49.6) + 'A49.6 49.6 0 0 1 ' + q(70, 49.6) + 'M' + q(200, 49.6) + 'A49.6 49.6 0 0 1 ' + q(250, 49.6) + '" fill="none" stroke="rgba(143,220,255,.6)" stroke-width=".4"/></svg><svg viewBox="0 0 100 100">' + s + '</svg>');
+      n.insertAdjacentHTML('beforeend', '<svg class="gira" viewBox="0 0 100 100"><path d="' + ray + '" stroke="rgba(143,220,255,.55)" stroke-width=".3"/></svg><svg class="gira r" viewBox="0 0 100 100"><path d="M' + q(20, 49.6) + 'A49.6 49.6 0 0 1 ' + q(70, 49.6) + 'M' + q(200, 49.6) + 'A49.6 49.6 0 0 1 ' + q(250, 49.6) + '" fill="none" stroke="rgba(143,220,255,.6)" stroke-width=".4"/></svg><svg viewBox="0 0 100 100">' + s + '</svg>');
       if (texto) el('dentro', n, texto);
       return n;
     }
 
     // MARK: - El marco que no se mueve
 
-    el('ab luz', raiz); el('ab marca', raiz, 'A cocinar');
+    var luz = el('ab luz', raiz); el('ab marca', raiz, 'A cocinar');
     var suena = el('ab suena', raiz), hora = el('ab hora', raiz), corren = el('ab corren', raiz);
     var orbe = el('ab orbe', raiz, '<i></i><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="rgba(143,220,255,.55)" stroke-width="1"/><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(143,220,255,.4)" stroke-width=".8" stroke-dasharray="2 5"/></svg>'), frase = el('ab frase', raiz);
 
-    function guia() { var d = op.datos(); return d && d.guia; }
+    function guia() { var d = op.datos(); return ensayo || d && d.guia; }
     function plato() { var g = guia(); return g && g.receta ? op.plato(g.receta, g.personas) : null; }
 
     /** Lo que Aurora dice queda escrito y el núcleo palpita mientras dura. `voz`: además lo dice la tele. */
@@ -90,33 +92,81 @@
     function dilo(t, rutina) { var g = guia(); return g && g.canal === 'voz' && !rutina ? t : rutina ? 'Alexa, ' + rutina : ''; }
     /** Botones centrados: [texto, qué hace, clase]. */
     function fila(y, l, cls) {
-      var f = el('ab botones', vista); f.style.top = y + 'px';
+      var f = el('ab botones', vista.querySelector('.cuerpo') || vista); f.style.top = y + 'px';
       cada(l, function (x, i) { var e = el((cls || 'bot') + ' corte', f, x[0]); e.onclick = function () { S.b = i; foco(); toque('ok'); }; e.onmouseover = function () { if (S.b !== i) { S.b = i; foco(); if (S.en === 'plato') pintaPlato(); } }; botones.push([e, x[1]]); });
       S.b = Math.max(0, Math.min(S.b, l.length - 1)); foco();
     }
     function foco() { cada(botones, function (x, i) { var c = x[0].className.replace(' on', '') + (i === S.b ? ' on' : ''); if (x[0].className !== c) x[0].className = c; }); }
-    var clic = 0;
-    function toque(t) { if (op.clic()) { clic = Date.now(); hace(t); } }
+    // una pantalla que ya se va, o que espera armada, no recibe el puntero
+    cada(['click', 'mouseover'], function (q) { raiz.addEventListener(q, function (e) { if (!vista || !vista.contains(e.target)) e.stopPropagation(); }, true); });
+    function toque(t) { if (op.clic()) hace(t); }
 
-    function nueva(en) {
-      S.en = en; raiz.className = 've ' + en; botones = [];
-      if (vista) { var v = vista; v.className += ' sale'; setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 260); }
-      vista = el('ab vista', raiz);
+    // MARK: - De una pantalla a otra (el mismo movimiento que cocina.js)
+
+    var FASES = ['saludo', 'elige', 'plato', 'prepara', 'paso', 'servir', 'comieron', 'cierre'];
+    function clase(v, c) { if (v.className !== c) v.className = c; }
+    function quita(v) { if (v && v.parentNode) v.parentNode.removeChild(v); }
+    /** El siguiente cuadro; con la app tapada no hay cuadros, y sigue igual. */
+    function cuadro(f) { var ya = false; function v() { if (!ya) { ya = true; f(); } } requestAnimationFrame(v); setTimeout(v, 120); }
+    /** Por dónde entra la nueva y por dónde se va la vieja: la receta avanza hacia un lado; notas, relojes y cantidades están adentro. */
+    function rumbo(a, b) {
+      if (!a) return ['hondo', 'cerca'];
+      if (a.hondo !== b.hondo) return b.hondo ? ['hondo', 'cerca'] : ['cerca', 'hondo'];
+      var d = FASES.indexOf(b.en) - FASES.indexOf(a.en) || b.paso - a.paso;
+      return a.hondo || !d ? ['igual', 'igual'] : d > 0 ? ['der', 'izq'] : ['izq', 'der'];
     }
+    function vacia(en, sub, paso) { var v = el('ab vista lejos', raiz); v.donde = {en: en, hondo: !!sub, paso: paso || 0}; return v; }
+    /** Cambia a `v`, ya dibujada. La vieja empieza a irse; entre pasos el núcleo se queda en su sitio y se mueve lo demás. */
+    function entra(v, vieja) {
+      var r = rumbo(vieja && vieja.donde, v.donde), q = vieja && vieja.donde.en === 'paso' && v.donde.en === 'paso' && !v.donde.hondo && !vieja.donde.hondo ? ' queda' : '';
+      if (vieja) { clase(vieja, 'ab vista sale ' + r[1] + q + (/ viva/.test(vieja.className) ? ' viva' : '')); setTimeout(function () { quita(vieja); }, 480); }
+      clase(luz, 'ab luz quieta');
+      clase(v, 'ab vista ya ' + r[0] + q);
+      cuadro(function () { cuadro(function () { if (vista === v) { clase(v, 'ab vista aqui' + q); quieta(); } }); });
+    }
+    /** Lo que espera a que nada se mueva: que todo gire y armar el paso siguiente y el anterior. */
+    function quieta() {
+      clearTimeout(asienta);
+      asienta = setTimeout(function sigue() {
+        if (!abierta || !vista || document.hidden) return;
+        if (!/ viva/.test(vista.className)) { clase(vista, 'ab vista aqui viva'); clase(luz, 'ab luz'); asienta = setTimeout(sigue, 120); return; }
+        var l = vecinas(), k, i;
+        for (k in previas) if (!l.some(function (g) { return claveDe('paso', g) === k; })) { quita(previas[k].v); delete previas[k]; }
+        for (i = 0; i < l.length; i++) if (!previas[claveDe('paso', l[i])]) { prepara(l[i]); asienta = setTimeout(sigue, 120); return; }
+      }, 600);
+    }
+    /** Los pasos a los que se puede ir desde aquí: la guía, como quedaría. */
+    function vecinas() {
+      var g = guia(), o = [], n = g && g.receta && plato().pasos.length;
+      function con(p) { var c = {}; for (var k in g) c[k] = g[k]; c.fase = 'paso'; c.paso = p; c.empezada = true; o.push(c); }
+      if (S.en === 'paso') { if (g.paso < n) con(g.paso + 1); if (g.paso > 1) con(g.paso - 1); }
+      else if (g && (S.en === 'prepara' || g.fase === 'paso')) con(g.empezada ? g.paso : 1);
+      return o;
+    }
+    /** Arma un paso sin mostrarlo, y deja todo como estaba. */
+    function prepara(g) {
+      var v0 = vista, b0 = botones, s0 = {b: S.b, firma: S.firma, en: S.en};
+      ensayo = g; vista = vacia('paso', '', g.paso); botones = []; S.en = 'paso';
+      try { V.paso(); ajusta(vista); previas[claveDe('paso', g)] = {v: vista, botones: botones, b: S.b, firma: S.firma}; }
+      finally { ensayo = null; vista = v0; botones = b0; S.b = s0.b; S.firma = s0.firma; S.en = s0.en; }
+    }
+    function olvida() { for (var k in previas) quita(previas[k].v); previas = {}; }
 
     // MARK: - Pedir a Aurora
 
     /** Mueve la guía y pinta lo que contesta. Mientras contesta no se manda otra cosa (dos OK seguidos no saltan dos pasos). */
     function mueve(b) {
       if (Date.now() - ocupado < 12000) return;
-      ocupado = Date.now(); raiz.className += ' espera';
+      ocupado = Date.now();       // de un paso a otro no se espera a la red: la pantalla ya está armada y lo que Aurora dice llega enseguida
+      var antes = guia(); if (antes && antes.fase === 'paso' && b.haz === 'paso') { antes.paso = b.n; S.sub = ''; callado = true; pinta(true); callado = false; }
+      raiz.className += ' espera';
       op.mueve(b, function (j) {
         ocupado = 0; raiz.className = raiz.className.replace(/ espera/g, '');
         if (!abierta) return;
         var g = guia();
         if (j) { S.sub = ''; pinta(true, j.habla); if (b.haz === 'empieza' && !(g && g.empezada)) op.empezo(); return; }
         // sin red la receta no se frena: los pasos ya están aquí
-        if (g && g.fase === 'paso' && b.haz === 'paso') { g.paso = b.n; g.dice = {es: 'No llego a Aurora: los pasos siguen aquí, pero no en la Alexa ni en el celular.'}; pinta(true); }
+        if (g && g.fase === 'paso' && b.haz === 'paso') { g.dice = {es: 'No llego a Aurora: los pasos siguen aquí, pero no en la Alexa ni en el celular.'}; pinta(true); }
         else di('No llego a Aurora. Prueba de nuevo.');
       });
     }
@@ -181,8 +231,10 @@
         if (ult) a.querySelector('.nota').onclick = verNotas;
         cada(p.ingredientes, function (y) { nom[y.cosa] = y.nombre; });
         u.insertAdjacentHTML('beforeend', '<h3>Usas</h3><div class="txt"><div class="usa">' + (x.usa.length ? x.usa.slice(0, 3).map(function (y) { return '<div><b>' + aj(esc(y.cuanto), 520, 62) + '</b><span>' + aj(esc(nom[y.cosa]), 520, 44) + '</span></div>'; }).join('') : '<div class="nada"><b>Nada nuevo</b><span>Sigue con lo que ya tienes</span></div>') + '</div></div>');
-        caja(nucleo(vista, 480, null, p.pasos.length, g.paso, CA, ' ', x.timers.length > 0), 720, 286);
-        botonesPaso(true); tic();
+        // el núcleo aparte de lo demás: cada uno es una sola capa
+        var c = el('cuerpo'), e; while ((e = vista.firstChild)) c.appendChild(e); vista.appendChild(c);
+        vista.appendChild(nucleo(null, 480, null, p.pasos.length, g.paso, CA, ' ', x.timers.length > 0)); caja(vista.lastChild, 720, 286);
+        botonesPaso(true); pintaReloj();
       },
       servir: function () {
         var p = plato(), r = op.receta(p.receta), n = p.personas, d = Math.min(360, Math.floor((1752 - (n - 1) * 20) / n)), x0 = 960 - (n * d + (n - 1) * 20) / 2, i;
@@ -300,7 +352,7 @@
     function deEstePaso() { var g = guia(); return plato().pasos[g.paso - 1].timers.map(function (k) { return {cual: k, def: op.receta(g.receta).timers[k], t: op.timer(g.receta, k)}; }); }
     /** Los botones cambian cuando un reloj empieza, se pausa o termina (también si lo movió la Alexa o el celular). */
     function botonesPaso(primera) {
-      var g = guia(), p = plato(), l = deEstePaso(), b = [], sin = l.filter(function (x) { return !x.t && !hechos[g.receta + x.cual]; }), foc, firma = l.map(function (x) { return x.t ? (x.t.fin ? 'c' : 'p') : hechos[g.receta + x.cual] ? 'h' : '-'; }).join('') + !!op.musica();
+      var g = guia(), p = plato(), l = deEstePaso(), b = [], sin = l.filter(function (x) { return !x.t && !hechos[g.receta + x.cual]; }), foc, firma = l.map(function (x) { return x.t ? (x.t.fin ? 'c' : 'p') : hechos[g.receta + x.cual] ? 'h' : '-'; }).join('') + !!op.musica() + (guia().canal === 'voz');
       if (!primera && firma === S.firma) return;
       S.firma = firma;
       b.push(g.paso > 1 ? ['Anterior', function () { mueve({haz: 'paso', n: g.paso - 1}); }] : ['Cantidades', cantidades]);
@@ -313,7 +365,7 @@
       foc = sin.length ? b.length - 1 : b.length;
       b.push([g.paso < p.pasos.length ? 'Siguiente' : 'A servir', function () { mueve(g.paso < p.pasos.length ? {haz: 'paso', n: g.paso + 1} : {haz: 'siguiente'}); }]);
       if (op.musica() && op.musica().conectada) b.push(['♪', function () { op.abre('musica', true); }]);
-      var v = vista.querySelector('.botones'); if (v) vista.removeChild(v);
+      var v = vista.querySelector('.botones'); quita(v);
       botones = []; S.b = foc; fila(850, b);
       pie(sin.length ? dilo('empieza', 'empieza el reloj de la receta') : dilo('', 'siguiente paso'), conNotas([['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', 'cantidades']]));
     }
@@ -333,8 +385,11 @@
       hora.textContent = op.hora();
       var g = guia(), l = op.corren(g && g.fase === 'paso' && /^(paso|reloj)$/.test(S.en) ? deEstePaso().map(function (x) { return x.cual; }) : []).slice(0, 2).map(function (x) { return '<span>' + esc(x[0].split(/[ ,(]/)[0]) + '<b>' + reloj(x[1]) + '</b></span>'; }).join('');
       if (corren.innerHTML !== l) corren.innerHTML = l;
-      if (!g || !/^(paso|reloj)$/.test(S.en)) return;
-      var d = vista.querySelector('.dentro'), aro = vista.querySelector('.aro'), p = plato(), x, h;
+      if (g && /^(paso|reloj)$/.test(S.en)) pintaReloj();
+    }
+    /** El núcleo de un paso (o del reloj que se ajusta) y los botones de sus relojes. */
+    function pintaReloj() {
+      var g = guia(), d = vista.querySelector('.dentro'), aro = vista.querySelector('.aro'), p = plato(), x, h, t;
       if (S.en === 'paso') {
         botonesPaso(false);
         cada(vista.querySelectorAll('.bot .r'), function (e) { var c = +e.getAttribute('data-cual'), t = op.timer(g.receta, c), s = esc(op.receta(g.receta).timers[c].nombre.split(/[ ,(]/)[0]) + ' ' + reloj(op.quedan(t)); if (t && e.innerHTML !== s) e.innerHTML = s; });
@@ -343,14 +398,22 @@
         if (!x) { h = '<b>' + g.paso + '</b><span>de ' + p.pasos.length + '</span>'; if (d.innerHTML !== h) { d.className = 'dentro'; d.innerHTML = h; } return; }
       } else x = {def: op.receta(g.receta).timers[S.cual], t: op.timer(g.receta, S.cual), cual: S.cual};
       var s = x.t ? op.quedan(x.t) : x.def.segundos, ya = !x.t && hechos[g.receta + x.cual];
-      d.className = 'dentro t' + (s >= 3600 ? ' l' : '');
-      d.innerHTML = '<span>Paso ' + g.paso + ' de ' + p.pasos.length + '</span><b>' + reloj(ya ? 0 : s) + '</b><span>' + (x.t ? (x.t.fin ? 'corriendo' : 'en pausa') : ya ? 'listo' : 'sin empezar') + '</span>';
+      clase(d, 'dentro t' + (s >= 3600 ? ' l' : ''));
+      t = '<span>Paso ' + g.paso + ' de ' + p.pasos.length + '</span><b>' + reloj(ya ? 0 : s) + '</b><span>' + (x.t ? (x.t.fin ? 'corriendo' : 'en pausa') : ya ? 'listo' : 'sin empezar') + '</span>'; if (d.innerHTML !== t) d.innerHTML = t;
       aro.style.strokeDashoffset = 295.3 * (1 - (x.t ? s / Math.max(1, x.t.total) : ya ? 0 : 1));
       aro.setAttribute('stroke', x.t && !x.t.fin ? GR : x.t ? PR : CA);
     }
 
     // MARK: - Pintar lo que Aurora dice que va
 
+    /** Todo lo que cambia lo que se ve en una pantalla: con la misma clave no se vuelve a dibujar. */
+    function claveDe(en, g) {
+      var d = op.datos(), k = [en, g && g.receta, g && g.personas, g && g.paso, g && g.empezada, en === 'reloj' ? S.cual : en === 'notas' ? S.hoja : ''].join('|');
+      if (en === 'prepara' || en === 'cantidades') k += JSON.stringify(g.cruces); else if (en === 'elige' || en === 'saludo') k += JSON.stringify(d.orden) + d.despensaEsta; else if (en === 'cierre') k += JSON.stringify([d.hoy[0], g.gasto, g.comieron]);
+      if (en === 'saludo') k += JSON.stringify(op.musica());
+      if (/^(prepara|cantidades|paso|notas)$/.test(en)) k += JSON.stringify(notas());
+      return k;
+    }
     /** Con lo último que llegó. `ya`: aunque sea la misma pantalla; `voz`: contesta la tele. */
     function pinta(ya, voz) {
       if (!abierta || !ya && ocupado) return;   // con algo en camino, se pinta cuando contesta
@@ -362,12 +425,15 @@
       if (g) S.paso = g.paso;
       if (S.sub) en = S.sub;
       musica();
-      var k = [en, g && g.receta, g && g.personas, g && g.paso, g && g.empezada, S.cual, S.hoja].join('|');
-      // en estas, además, lo que cambió en la Despensa o en lo comido
-      if (en === 'prepara' || en === 'cantidades') k += JSON.stringify(g.cruces); else if (en === 'elige' || en === 'saludo') k += JSON.stringify(d.orden) + d.despensaEsta; else if (en === 'cierre') k += JSON.stringify([d.hoy[0], g.gasto, g.comieron]);
-      if (en === 'saludo') k += JSON.stringify(op.musica());
-      if (/^(prepara|cantidades|paso|notas)$/.test(en)) k += JSON.stringify(notas());
-      if (k !== clave) { clave = k; if (g && g.fase === 'plato') hechos = {}; nueva(en === 'cantidades' ? 'prepara' : en); S.en = en; V[en === 'cantidades' ? 'prepara' : en](); ajusta(vista); }
+      var k = claveDe(en, g), v = vista, q = previas[k];
+      if (k !== clave) {
+        clave = k; if (g && g.fase === 'plato') hechos = {};
+        S.en = en === 'cantidades' ? 'prepara' : en; raiz.className = 've ' + S.en;
+        if (q) { delete previas[k]; vista = q.v; botones = q.botones; S.b = q.b; S.firma = q.firma; foco(); }
+        else { botones = []; vista = vacia(S.en, S.sub, g && g.paso); V[S.en](); ajusta(vista); }
+        S.en = en; entra(vista, v);
+      }
+      if (callado) return tic();
       if (S.sub === 'cambio' || S.sub === 'notas') return;
       if (en === 'cantidades') di('Aquí están las cantidades otra vez. Vas en el paso ' + g.paso + '. ¿Seguimos?');
       else if (g) di(g.dice.es, voz && ya); else di('¡A cocinar, Tony! ¿Qué empezamos? ¿Qué tienes ganas de cocinar?');
@@ -411,7 +477,7 @@
     return {
       hace: hace, pinta: pinta, tic: tic, S: S,
       /** Una imagen no cargó: la misma pantalla, con los minutos en su lugar. */
-      repinta: function () { clave = ''; pinta(true); },
+      repinta: function () { clave = ''; olvida(); pinta(true); },
       abierta: function () { return abierta; },
       /** Se ve con lo que haya; `b` es lo que se le pide a Aurora al entrar (nada, si la abrió la voz). */
       abrir: function (b) {
@@ -420,7 +486,7 @@
         if (b && b.haz === 'plato' && g && g.empezada && g.fase !== 'cierre') { if (g.receta === b.receta) b = {haz: 'abre'}; else { S.sub = 'cambio'; S.pide = b.receta; return pinta(true); } }
         if (b) mueve(b); else pinta(true);
       },
-      cerrar: function () { abierta = false; ocupado = 0; clearTimeout(calla); raiz.className = ''; if (vista) raiz.removeChild(vista); vista = null; frase.innerHTML = corren.innerHTML = ''; },
+      cerrar: function () { abierta = false; ocupado = 0; clearTimeout(calla); clearTimeout(asienta); raiz.className = ''; olvida(); var v = vista; vista = null; setTimeout(function () { quita(v); if (!abierta) frase.innerHTML = corren.innerHTML = ''; }, 420); },
       /** Un reloj llegó a cero y lo apagaron. */
       hecho: function (t) { hechos[t.receta + t.cual] = true; }
     };
