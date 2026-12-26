@@ -1493,8 +1493,13 @@
       try { A.habla(texto, id); } catch (e) { listo(false); }
     })();
   }
+  /** While cooking: the TV's minimum volume first, and what it was afterwards (volumen.js, on lima/aurora-volumen; without it, straight on). */
+  var suena = false;
+  function seOye(fn) { suena = true; if (window.Volumen) window.Volumen.antes(fn); else fn(); }
+  function yaSono() { if (suena && window.Volumen) window.Volumen.despues(); suena = false; }
   function callar() {
     manana.gen++;
+    yaSono();
     clearTimeout(manana.timer);
     if (manana.audio) { try { manana.audio.pause(); } catch (e) {} manana.audio = null; }
     var A = andro('calla');
@@ -2380,7 +2385,7 @@
           x.send(JSON.stringify(cuerpo));
         }
       },
-      sonido: function (que) { if (que === 'antes' || que === 'despues') stepSound(que === 'antes' ? -1 : 1); else panelSound(tono[que === 'timer' ? 'aviso' : que]); },
+      sonido: function (que) { if (que === 'timer') { seOye(function () { panelSound(tono.aviso); }); setTimeout(yaSono, 1000); return; } if (que === 'antes' || que === 'despues') stepSound(que === 'antes' ? -1 : 1); else panelSound(tono[que]); },
       puede: function () { return !manana.on && !armed && !document.hidden; },
       pide: abreCocina,   // «Alexa, vamos a cocinar» with this TV's home in sight
       habla: diceCocina,
@@ -2394,14 +2399,18 @@
   function diceCocina(texto, fn) {
     if (manana.on || armed) return;
     callar();
-    var V = window.speechSynthesis, voz = null, i, vs = [];
-    if (andro('habla')) { hablaTV(texto, fn); return; }
+    var V = window.speechSynthesis, voz = null, i, vs = [], g = manana.gen;
+    function fin() { if (g === manana.gen) yaSono(); fn(); }
+    if (andro('habla')) { seOye(function () { if (g === manana.gen) hablaTV(texto, fin); }); return; }
     try { vs = V.getVoices(); } catch (e) {}
     for (i = 0; i < vs.length; i++) if (/^es/i.test(vs[i].lang) && (!voz || /^es.(US|MX|419|PE)/i.test(vs[i].lang))) voz = vs[i];
     if (voz) {
-      try { var u = new window.SpeechSynthesisUtterance(texto); u.voice = voz; u.lang = voz.lang; V.cancel(); V.speak(u); } catch (e) {}
+      seOye(function () {
+        if (g !== manana.gen) return;
+        try { var u = new window.SpeechSynthesisUtterance(texto); u.voice = voz; u.lang = voz.lang; V.cancel(); V.speak(u); } catch (e) {}
+      });
     }
-    setTimeout(fn, 1200 + texto.length * 62);
+    setTimeout(fin, 1200 + texto.length * 62);
   }
   function abreCocina(p) {
     if (!cocina || manana.on) return;

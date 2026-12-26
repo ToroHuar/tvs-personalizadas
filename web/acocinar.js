@@ -14,7 +14,7 @@
 
   function crear(op) {
     var raiz = document.createElement('div'); raiz.id = 'ac'; document.body.appendChild(raiz);
-    var S = {en: '', b: 0, re: '', q: 0, n: 1, comen: [0, 0, 0, 0], sub: '', cual: 0, pide: ''};
+    var S = {en: '', b: 0, re: '', q: 0, n: 1, comen: [0, 0, 0, 0], sub: '', cual: 0, pide: '', mira: '', hoja: -1};
     var abierta = false, vista = null, botones = [], clave = '', dicho = '', calla = 0, ocupado = 0, hechos = {};
 
     // MARK: - Ayudas
@@ -172,11 +172,13 @@
         else if (g.alcanza) b.push(['Para ' + g.alcanza, function () { mueve({haz: 'personas', n: g.alcanza}); }]);
         b.push(g.empezada || !falta ? ['Cambiar cuántos', function () { mueve({haz: 'cuantos'}); }] : ['Otro plato', function () { mueve({haz: 'que'}); }]);
         S.b = 0; fila(862, b);
-        pie(dilo('empezamos'), [['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', g.empezada ? 'salir; la receta sigue' : 'cuántos']]);
+        pie(dilo('empezamos'), conNotas([['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', g.empezada ? 'salir; la receta sigue' : 'cuántos']]));
       },
       paso: function () {
         var g = guia(), p = plato(), x = p.pasos[g.paso - 1], a = panel('hoja', 84, 244, 600, 570), u = panel('hoja', 1236, 244, 600, 570), nom = {};
-        a.insertAdjacentHTML('beforeend', '<h3>Ahora</h3><div class="txt ahora">' + aj(esc(x.texto), 520, 450, true) + '</div>');
+        var l = notas(x.base), ult = l[l.length - 1], lleno = ult && x.texto.length > 160;   // un paso muy largo deja solo el aviso
+        a.insertAdjacentHTML('beforeend', '<h3>Ahora</h3><div class="txt ahora' + (lleno ? ' lleno' : ult ? ' con' : '') + '">' + aj(esc(x.texto), 520, lleno ? 380 : ult ? 232 : 450, true) + '</div>' + (ult ? '<div class="nota' + (lleno ? ' solo' : '') + '"><h4>' + (l.length > 1 ? 'Tus notas · ' + l.length : 'Tu nota') + (lleno ? ': ▲ para verlas' : '') + '</h4>' + (lleno ? '' : '<div>' + aj(esc(ult.texto), 510, 172, true) + '</div>') + '</div>' : ''));
+        if (ult) a.querySelector('.nota').onclick = verNotas;
         cada(p.ingredientes, function (y) { nom[y.cosa] = y.nombre; });
         u.insertAdjacentHTML('beforeend', '<h3>Usas</h3><div class="txt"><div class="usa">' + (x.usa.length ? x.usa.slice(0, 3).map(function (y) { return '<div><b>' + aj(esc(y.cuanto), 520, 62) + '</b><span>' + aj(esc(nom[y.cosa]), 520, 44) + '</span></div>'; }).join('') : '<div class="nada"><b>Nada nuevo</b><span>Sigue con lo que ya tienes</span></div>') + '</div></div>');
         caja(nucleo(vista, 480, null, p.pasos.length, g.paso, CA, ' ', x.timers.length > 0), 720, 286);
@@ -222,6 +224,22 @@
         fila(862, l.map(function (x) { return [x[0], function () { op.mueveTimer(g.receta, S.cual, x[1], function () { if (S.en !== 'reloj') return; if (x[1] === 'mas' || x[1] === 'menos') { tic(); return; } S.sub = ''; pinta(true); }); }]; }));
         pie('', [['◀ ▶', 'elegir'], ['OK', 'hacerlo'], ['Atrás', 'al paso']]); tic();
       },
+      // lo que se apuntó otras veces, por paso; se escribe con la voz de Tony o desde su celular
+      notas: function () {
+        var l = notas(), g = guia(), n = Math.ceil(l.length / 4), b = [], i;
+        if (S.hoja < 0) { S.hoja = 0; if (g.fase === 'paso') for (i = l.length - 1; i >= 0; i--) if (l[i].paso === plato().pasos[g.paso - 1].base) S.hoja = i >> 2; }
+        S.hoja = Math.min(S.hoja, n - 1);
+        vista.insertAdjacentHTML('beforeend', '<div class="ab nombre">' + aj('Notas de ' + esc(baja(op.corto(g.receta))) + (n > 1 ? ' · ' + (S.hoja + 1) + ' de ' + n : ''), 1500, 60) + '</div>');
+        l = l.slice(S.hoja * 4, S.hoja * 4 + 4);
+        cada(l, function (x, k) { var e = panel('apunte', 84, 578 - l.length * 68 + k * 136, 1752, 124); e.insertAdjacentHTML('beforeend', '<b>' + (x.paso ? 'Paso ' + x.paso : 'Receta') + '</b><div>' + aj(esc(x.texto), 1410, 112, true) + '</div>'); });
+        function pasa(d) { return function () { S.hoja += d; pinta(true); }; }
+        if (S.hoja > 0) b.push(['Anteriores', pasa(-1)]);
+        b.push([g.fase === 'paso' && !S.mira ? 'Volver al paso' : 'Volver', vuelve]);
+        if (S.hoja < n - 1) b.push(['Más notas', pasa(1)]);
+        S.b = S.hoja > 0 ? 1 : 0; fila(862, b);
+        di('Esto es lo que apuntaste las otras veces.');
+        pie(dilo('', 'dile a Aurora Cocina que apunte…'), [['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', 'volver']]);
+      },
       // hay otra receta en el fuego: se pregunta antes de dejarla
       cambio: function () {
         var g = guia(), a = op.receta(g.receta), b = op.receta(S.pide);
@@ -252,7 +270,7 @@
         its[i].style.transform = 'translateX(' + (d === 0 ? 0 : (d < 0 ? -1 : 1) * (a === 1 ? 470 : a === 2 ? 760 : 900)) + 'px) scale(' + (a === 0 ? 1 : a === 1 ? 0.7 : a === 2 ? 0.4 : 0.2) + ')';
         its[i].style.opacity = a > 2 ? 0 : a === 2 ? 0.55 : 1; its[i].style.zIndex = Math.max(0, 5 - a);
       });
-      l.innerHTML = aj(esc(op.corto(o[(k + n - 1) % n].receta)), 400, 46); q.innerHTML = aj(esc(op.corto(o[(k + 1) % n].receta)), 400, 46);
+      l.innerHTML = aj(esc(op.corto(o[(k + n - 1) % n].receta)), 400, 86, true); q.innerHTML = aj(esc(op.corto(o[(k + 1) % n].receta)), 400, 86, true);
       var x = o[k], r = op.receta(x.receta);
       vista.querySelector('.elegido').innerHTML = '<h1>' + aj(esc(op.corto(r.id)), 1100, 80) + '</h1><p class="c">' + r.kcal + ' kcal · ' + r.minutos + ' min · ' + r.cuando.map(function (c) { return CUANDO[c]; }).join(' o ') + '</p><p class="' + (x.sale ? 'hay' : x.falta ? 'falta' : 'sin') + '">' + (x.sale ? 'Te sale con lo que hay' : x.falta ? (x.falta > 1 ? 'Faltan ' + x.falta + ' cosas' : 'Falta ' + esc(x.primera)) : 'Falta revisar la despensa') + '</p>';
       ajusta(vista);
@@ -297,8 +315,14 @@
       if (op.musica() && op.musica().conectada) b.push(['♪', function () { op.abre('musica', true); }]);
       var v = vista.querySelector('.botones'); if (v) vista.removeChild(v);
       botones = []; S.b = foc; fila(850, b);
-      pie(sin.length ? dilo('empieza', 'empieza el reloj de la receta') : dilo('', 'siguiente paso'), [['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', 'cantidades']]);
+      pie(sin.length ? dilo('empieza', 'empieza el reloj de la receta') : dilo('', 'siguiente paso'), conNotas([['◀ ▶', 'elegir'], ['OK', 'aceptar'], ['Atrás', 'cantidades']]));
     }
+    /** Las notas de la receta: las de un paso, o todas. */
+    function notas(paso) { return (op.datos().notas || []).filter(function (x) { return paso === undefined || x.paso === paso; }); }
+    function verNotas() { if (!notas().length) return; S.mira = S.sub; S.sub = 'notas'; S.hoja = -1; pinta(true); }
+    function vuelve() { S.sub = S.mira; pinta(true); }
+    /** ▲ lleva a las notas, si la receta tiene. */
+    function conNotas(l) { var n = notas().length; return n ? [['▲', n > 1 ? n + ' notas' : '1 nota']].concat(l) : l; }
     /** Mirar las cantidades sin perder el paso. */
     function cantidades() { S.sub = 'cantidades'; pinta(true); }
     function ajustar(cual) { S.sub = 'reloj'; S.cual = cual; S.b = 0; pinta(true); }
@@ -331,18 +355,20 @@
     function pinta(ya, voz) {
       if (!abierta || !ya && ocupado) return;   // con algo en camino, se pinta cuando contesta
       var d = op.datos(), g = guia(), en = g ? g.fase : 'saludo';
+      if (S.sub === 'notas' && (!notas().length || !g || !/^(prepara|paso)$/.test(en) || en === 'paso' && S.paso !== g.paso)) S.sub = '';
       if (S.sub === 'cambio' && !(g && g.empezada && g.receta !== S.pide)) S.sub = '';
       // la receta siguió (la Alexa, la otra tele): lo que se estaba mirando se cierra
       if (/^(reloj|cantidades)$/.test(S.sub) && (en !== 'paso' || S.paso !== g.paso)) S.sub = '';
       if (g) S.paso = g.paso;
       if (S.sub) en = S.sub;
       musica();
-      var k = [en, g && g.receta, g && g.personas, g && g.paso, g && g.empezada, S.cual].join('|');
+      var k = [en, g && g.receta, g && g.personas, g && g.paso, g && g.empezada, S.cual, S.hoja].join('|');
       // en estas, además, lo que cambió en la Despensa o en lo comido
       if (en === 'prepara' || en === 'cantidades') k += JSON.stringify(g.cruces); else if (en === 'elige' || en === 'saludo') k += JSON.stringify(d.orden) + d.despensaEsta; else if (en === 'cierre') k += JSON.stringify([d.hoy[0], g.gasto, g.comieron]);
       if (en === 'saludo') k += JSON.stringify(op.musica());
+      if (/^(prepara|cantidades|paso|notas)$/.test(en)) k += JSON.stringify(notas());
       if (k !== clave) { clave = k; if (g && g.fase === 'plato') hechos = {}; nueva(en === 'cantidades' ? 'prepara' : en); S.en = en; V[en === 'cantidades' ? 'prepara' : en](); ajusta(vista); }
-      if (S.sub === 'cambio') return;
+      if (S.sub === 'cambio' || S.sub === 'notas') return;
       if (en === 'cantidades') di('Aquí están las cantidades otra vez. Vas en el paso ' + g.paso + '. ¿Seguimos?');
       else if (g) di(g.dice.es, voz && ya); else di('¡A cocinar, Tony! ¿Qué empezamos? ¿Qué tienes ganas de cocinar?');
       tic();
@@ -371,7 +397,9 @@
         if (t === 'abajo') { if (S.comen[S.q]) pon(S.comen[S.q] - (S.q === 3 ? 1 : 0.5)); else { S.q = 4; pintaQuien(); } }
       } else if (d) { S.b = Math.max(0, Math.min(botones.length - 1, S.b + d)); if (e === 'plato') pintaPlato(); else foco(); }
       else if (t === 'ok') botones[S.b][1]();
+      else if (t === 'arr') { if (/^(prepara|cantidades|paso)$/.test(e)) verNotas(); }
       else if (t === 'atras') {
+        if (e === 'notas') return vuelve();
         if (e === 'reloj' || e === 'cambio') { S.sub = ''; pinta(true); }
         else if (e === 'prepara' && g.empezada) op.sale();
         else if (e === 'cantidades') op.sale();

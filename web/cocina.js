@@ -262,6 +262,10 @@
       cada(RECETAS, function (r, i) {
         var f = el('fila', rollo, '<h2>' + esc(r.nombre.replace(' en crema de rocoto', '')) + '</h2><p>' + CUANDO[r.cuando[0]] + ' · ' + r.minutos + ' min · ' + (r.porciones > 1 ? r.porciones + ' porciones' : '1 porción') + '</p>');
         f.style.top = i * 124 + 'px';
+        // un nombre largo baja de letra hasta 32 px; si ni así entra, va el corto
+        var h = f.querySelector('h2'), z = 42;
+        while (h.scrollWidth > h.clientWidth && z > 32) h.style.fontSize = (z -= 2) + 'px';
+        if (h.scrollWidth > h.clientWidth) h.innerHTML = esc(PLATOS[r.id][0].corto);
         toca(f, function () { if (!S.arriba && S.re === i) return false; S.arriba = false; S.re = i; });
       });
       el('ab ficha', vista); focoRecetas();
