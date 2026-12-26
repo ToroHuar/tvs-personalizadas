@@ -565,7 +565,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .tarjeta .ypp > div { margin-top: 6px; }
 #aurora .tarjeta .ypp .barra { margin: 4px 0 0; height: 4px; }
 
-/* Tu día's two pages: one fades out a little to the side as the other comes in from the other side. */
+/* Tu día's pages: one fades out a little to the side as the other comes in from the other side. */
 #aurora .dia .pgs { font-family: Michroma, sans-serif; font-size: 25px; letter-spacing: .08em; white-space: nowrap; text-transform: uppercase; }
 #aurora .dia .pg { color: #6f8ca2; margin: 0 18px; -webkit-transition: color 400ms; transition: color 400ms; }
 #aurora .dia .pg.on { color: #bfefff; text-shadow: 0 0 14px rgba(79,216,255,.5); }
@@ -575,12 +575,11 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .pagina { position: absolute; left: 0; top: 0; width: 1752px; will-change: transform, opacity;
   -webkit-transition: opacity 520ms cubic-bezier(.22,1,.36,1), -webkit-transform 640ms cubic-bezier(.22,1,.36,1);
   transition: opacity 520ms cubic-bezier(.22,1,.36,1), transform 640ms cubic-bezier(.22,1,.36,1); }
-#aurora .dia .en-0 .p-dia, #aurora .dia .en-0 .p-reloj, #aurora .dia .en-1 .p-dia { opacity: 0; -webkit-transform: translateX(90px); transform: translateX(90px); }
-#aurora .dia .en-1 .p-tu, #aurora .dia .en-2 .p-tu, #aurora .dia .en-2 .p-reloj { opacity: 0; -webkit-transform: translateX(-90px); transform: translateX(-90px); }
+#aurora .dia .en-0 .p-reloj, #aurora .dia .en-0 .p-dia, #aurora .dia .en-0 .p-tuyo, #aurora .dia .en-1 .p-dia, #aurora .dia .en-1 .p-tuyo,
+#aurora .dia .en-2 .p-tuyo { opacity: 0; -webkit-transform: translateX(90px); transform: translateX(90px); }
+#aurora .dia .en-1 .p-tu, #aurora .dia .en-2 .p-tu, #aurora .dia .en-2 .p-reloj, #aurora .dia .en-3 .p-tu, #aurora .dia .en-3 .p-reloj,
+#aurora .dia .en-3 .p-dia { opacity: 0; -webkit-transform: translateX(-90px); transform: translateX(-90px); }
 #aurora .dia .sin-reloj .pg-reloj, #aurora .dia .sin-reloj .p-reloj { display: none; }
-#aurora .dia .p-tu .col { width: 560px; margin-right: 36px; }
-#aurora .dia .p-tu .col:last-child { margin-right: 0; }
-#aurora .dia .etq.sub { font-size: 13px; color: #a3c3d8; padding: 22px 0 10px; border-bottom: 1px solid rgba(18,80,122,.6); }
 #aurora .dia .k2 { display: block; font-family: Michroma, sans-serif; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: #6f8ca2; margin-bottom: 4px; }
 
 #aurora .dia .c-cuerpo > .etq { color: #5cf2c2; }
@@ -616,8 +615,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .paso.hecho .ti { color: #a3c3d8; }
 #aurora .dia .paso.actual .m { border-color: #ffb341; box-shadow: 0 0 12px rgba(255,179,65,.7); }
 #aurora .dia .paso.actual .hora { color: #ffb341; }
-#aurora .dia .paso .chip { font-family: Michroma, sans-serif; font-size: 11px; letter-spacing: .2em; color: #ffb341; border: 1px solid rgba(255,179,65,.6);
-  padding: 3px 8px; margin-left: 14px; vertical-align: 4px; }
+#aurora .dia .paso .chip { font: inherit; letter-spacing: 0; text-transform: none; color: #ffb341; border: 0; padding: 0; margin: 0; background: none; }
 #aurora .dia .prot { margin-top: 16px; border-top: 1px solid rgba(18,80,122,.5); padding-top: 14px; }
 #aurora .dia .prot b { font-family: PlexMono, monospace; font-weight: 300; font-size: 34px; color: #f1faff; }
 #aurora .dia .prot em { font-style: normal; font-size: 19px; color: #a3c3d8; margin-left: 8px; }
@@ -707,7 +705,6 @@ html.aurora, html.aurora * { outline: none !important; }
   -webkit-transition: -webkit-transform 1600ms cubic-bezier(.22,1,.36,1); transition: transform 1600ms cubic-bezier(.22,1,.36,1); }
 #aurora .dia .curva line.ruta { stroke: #a3c3d8; stroke-dasharray: 2 8; stroke-opacity: .55; stroke-linecap: round; stroke-width: 2; }
 #aurora .up + *, #aurora .dia .mes .su .up { margin-right: 6px; }
-#aurora .dia .p-dia .n .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
 #aurora .dia .p-dia .noti .ti { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 #aurora .despierta .gr { font-family: Saira, sans-serif; font-weight: 300; vertical-align: .32em; font-size: .6em; margin-left: 2px; }
 #aurora .despierta .dz-pide { top: 960px; }
@@ -777,3 +774,93 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .medico { position: absolute; left: 0; right: 0; bottom: -34px; padding: 12px 24px; font-size: 32px; font-weight: 400; line-height: 1.25;
   background: rgba(191,239,255,.07); border: 1px solid rgba(191,239,255,.22); }
 #aurora .dia .medico b { font-weight: 500; color: #bfefff; margin-right: 18px; }
+
+/* «Tú», «Tu día» and «Lo tuyo» (his room), read from the bed like «Tu salud»: nothing under 32 px but the wide Michroma
+   titles (25 px), the grey lines in Saira 400. What isn't under the core starts beside it, 96 px higher. */
+#aurora .dia .p-tu .c-plan, #aurora .dia .p-tu .c-dinero, #aurora .dia .p-dia .c-pendientes, #aurora .dia .p-dia .c-videos,
+#aurora .dia .p-tuyo .c-crece { margin-top: -96px; }
+#aurora .dia .p-tu .etq, #aurora .dia .p-dia .etq, #aurora .dia .p-tuyo .etq { font-size: 25px; letter-spacing: .12em; padding-bottom: 12px; margin-bottom: 4px; }
+#aurora .dia .p-tu .ti, #aurora .dia .p-dia .ti, #aurora .dia .p-tuyo .ti { font-size: 34px; line-height: 1.2; }
+#aurora .dia .p-tu .su, #aurora .dia .p-dia .su, #aurora .dia .p-tuyo .su, #aurora .dia .p-tu .k2, #aurora .dia .nada {
+  font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; letter-spacing: 0; text-transform: none; color: #9db8cb; margin: 0; }
+#aurora .dia .nada { padding-top: 14px; }
+
+#aurora .dia .p-tu .col { width: 524px; margin-right: 36px; }
+#aurora .dia .p-tu .c-plan { width: 632px; }
+#aurora .dia .p-tu .c-dinero { margin-right: 0; }
+#aurora .dia .p-tu .peso { margin-top: 4px; }
+#aurora .dia .p-tu .peso b { font-size: 64px; line-height: 1.15; }
+#aurora .dia .p-tu .peso em, #aurora .dia .p-tu .peso .up { font-family: Saira, sans-serif; font-size: 34px; }
+#aurora .dia .p-tu .peso .de { font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; margin: 0; }
+#aurora .dia .p-tu .curva { margin-top: 2px; }
+#aurora .dia .p-tu .curva text { font-family: Saira, sans-serif; font-size: 32px; fill: #9db8cb; }
+#aurora .dia .p-tu .rachas, #aurora .dia .p-tu .anoche { margin-top: 10px; padding-top: 8px; }
+#aurora .dia .p-tu .rachas b { font-size: 40px; line-height: 1.15; }
+#aurora .dia .p-tu .rachas span { font-size: 32px; line-height: 1.05; font-weight: 400; color: #9db8cb; padding-right: 8px; }
+#aurora .dia .p-tu .anoche b { font-family: Saira, sans-serif; font-size: 44px; line-height: 1.1; }
+#aurora .dia .p-tu .anoche .mono { font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; white-space: nowrap; }
+#aurora .dia .p-tu .barra { height: 10px; }
+
+#aurora .dia .p-tu .paso { padding: 6px 0; opacity: .82; }
+#aurora .dia .junto { white-space: nowrap; }
+#aurora .dia .p-tu .paso.hecho, #aurora .dia .p-tu .paso.actual { opacity: 1; }
+#aurora .dia .p-tu .paso .hora { font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; width: 98px; padding-top: 2px; }
+#aurora .dia .p-tu .paso.actual .hora { color: #ffb341; }
+#aurora .dia .p-tu .paso .m { margin: 15px 14px 0 0; }
+#aurora .dia .p-tu .paso .su { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+#aurora .dia .p-tu .llena .paso:not(.actual) .su { display: block; white-space: nowrap; }
+#aurora .dia .p-tu .prot { margin-top: 8px; padding-top: 8px; }
+#aurora .dia .p-tu .prot .k2 { display: inline-block; margin-right: 18px; }
+#aurora .dia .p-tu .prot b { font-family: Saira, sans-serif; font-size: 48px; line-height: 1.1; }
+#aurora .dia .p-tu .prot em { font-size: 32px; font-weight: 400; }
+
+#aurora .dia .p-tu .mes { margin-top: 6px; }
+#aurora .dia .p-tu .mes .x { padding-left: 22px; }
+#aurora .dia .p-tu .mes .su { white-space: normal; }
+#aurora .dia .p-tu .reparto { margin-top: 8px; }
+#aurora .dia .p-tu .reparto .barra { margin-top: 0; }
+#aurora .dia .p-tu .leyenda, #aurora .dia .p-tu .semanas span { font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; }
+#aurora .dia .p-tu .semanas { height: 116px; margin: 8px 0 10px; }
+#aurora .dia .p-tu .semanas i { bottom: 42px; }
+#aurora .dia .p-tu .semanas span { right: 0; }
+#aurora .dia .p-tu .pago { -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 5px 0; }
+#aurora .dia .p-tu .pago .ti { -webkit-flex: 1 1 400px; flex: 1 1 400px; }
+#aurora .dia .p-tu .pago .cuando { font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; width: 100%; padding-left: 28px; }
+#aurora .dia .p-tu .pago.urgente .cuando, #aurora .dia .p-tu .pago.atrasado .cuando { color: #ff8a92; }
+
+#aurora .dia .p-dia .col { width: 560px; margin-right: 44px; }
+#aurora .dia .p-dia .c-noticias { width: 632px; }
+#aurora .dia .p-dia .c-pendientes { width: 500px; }
+#aurora .dia .p-dia .c-videos { width: 532px; margin-right: 0; }
+#aurora .dia .p-dia .noti { padding: 7px 0 9px; }
+#aurora .dia .p-dia .noti .k { font-size: 25px; line-height: 1.2; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurora .dia .p-dia .noti .ti { font-size: 32px; line-height: 1.16; font-weight: 400; margin-top: 2px; }
+#aurora .dia .p-dia .pend { padding: 10px 0; }
+#aurora .dia .p-dia .pend .m { margin-top: 15px; }
+#aurora .dia .p-dia .pend .su { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#aurora .dia .p-dia .vid { display: block; padding: 10px 0 12px; border-bottom: 1px solid rgba(18,80,122,.5); }
+#aurora .dia .p-dia .vid:last-child { border-bottom: 0; }
+#aurora .dia .p-dia .vid .ti { white-space: normal; font-size: 32px; font-weight: 400; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#aurora .dia .p-dia .vid .pie { position: static; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 8px; }
+#aurora .dia .p-dia .vid .mini { width: 144px; height: 81px; }
+#aurora .dia .p-dia .vid .su { white-space: normal; }
+#aurora .dia .p-dia .vid .su .up { display: block; margin: 0; font-family: Saira, sans-serif; font-size: 32px; }
+
+#aurora .dia .p-tuyo .c-numeros { width: 1108px; margin-right: 44px; }
+#aurora .dia .p-tuyo .c-crece { width: 600px; margin-right: 0; }
+#aurora .dia .p-tuyo .n { padding: 18px 24px 16px 0; }
+#aurora .dia .p-tuyo .n .red { font-size: 25px; letter-spacing: .08em; }
+#aurora .dia .p-tuyo .n .v { font-family: Saira, sans-serif; font-size: 76px; line-height: 1.1; margin: 0; }
+#aurora .dia .p-tuyo .n .v em { font-size: 34px; margin-left: 14px; }
+#aurora .dia .p-tuyo .n.larga .v { font-size: 46px; line-height: 84px; }
+#aurora .dia .p-tuyo .n.larga .v em { font-size: 32px; margin-left: 10px; }
+#aurora .dia .p-tuyo .n .d { font-family: Saira, sans-serif; font-size: 32px; line-height: 1.2; font-weight: 400; }
+#aurora .dia .p-tuyo .n .d.q { color: #9db8cb; }
+#aurora .dia .p-tuyo .ypp { margin-bottom: 30px; }
+#aurora .dia .p-tuyo .ypp > div { margin-top: 12px; }
+#aurora .dia .p-tuyo .ypp span { font-family: Saira, sans-serif; font-size: 48px; line-height: 1.1; font-weight: 300; }
+#aurora .dia .p-tuyo .ypp em { font-size: 32px; font-weight: 400; margin-left: 12px; }
+#aurora .dia .p-tuyo .ypp .barra { height: 10px; margin-top: 6px; }
+#aurora .dia .p-tuyo .portal { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 9px 0; border-bottom: 1px solid rgba(18,80,122,.5); }
+#aurora .dia .p-tuyo .portal:last-child { border-bottom: 0; }
+#aurora .dia .p-tuyo .portal b { min-width: 110px; padding-right: 18px; font-weight: 300; font-size: 56px; line-height: 1.1; color: #f1faff; }

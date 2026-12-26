@@ -916,21 +916,30 @@
   function buildDia() {
     dia = el('div', 'ab dia', root);
     if (SALA) dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
-    else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg pg-reloj">Tu salud</span><span class="pg">Tu día</span></span>' +
-        '<span class="meta">◀ ▶ cambiar · ▲ volver</span></div><div class="paginas en-0 sin-reloj"><div class="pagina p-tu cols"></div><div class="pagina p-reloj cols"></div><div class="pagina p-dia cols"></div></div>';
+    else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg pg-reloj">Tu salud</span><span class="pg">Tu día</span><span class="pg">Lo tuyo</span></span>' +
+        '<span class="meta">◀ ▶ cambiar · ▲ volver</span></div><div class="paginas en-0 sin-reloj"><div class="pagina p-tu cols"></div><div class="pagina p-reloj cols"></div><div class="pagina p-dia cols"></div><div class="pagina p-tuyo cols"></div></div>';
   }
   function renderDia(d) {
     diaData = d;
+    if (!SALA) {
+      var ps = dia.lastChild.childNodes;
+      ps[0].innerHTML = paginaTu(d);
+      ps[1].innerHTML = d.reloj ? paginaReloj(d.reloj) : '';
+      ps[2].innerHTML = paginaDia(d);
+      ps[3].innerHTML = paginaTuyo(d);
+      irPagina(pagina === 1 && !d.reloj ? 0 : pagina);
+      return;
+    }
     var h = '<div class="col c-noticias"><div class="etq">Noticias</div>', i;
     var nn = (d.noticias && d.noticias.items) || [];
-    for (i = 0; i < nn.length && i < (SALA ? 5 : 4); i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
+    for (i = 0; i < nn.length && i < 5; i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
     h += '</div><div class="col c-numeros"><div class="etq">Tus números</div><div class="nums">';
     var r = d.redes || [];
     for (i = 0; i < r.length && i < 6; i++) {
       h += '<div class="n' + (r[i].oro ? ' oro' : '') + '"><div class="red">' + esc(r[i].red) + '</div><div class="v">' + thousands(r[i].v) +
           '<em>' + esc(r[i].em) + '</em></div><div class="d' + (r[i].q ? ' q' : '') + '">' + esc(r[i].d) + '</div></div>';
     }
-    h += '</div>' + (SALA ? '' : crecerYpp(d.crecer)) + '</div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
+    h += '</div></div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
     var p = (d.pendientes && d.pendientes.items) || [];
     for (i = 0; i < p.length && i < 4; i++) {
       h += '<div class="pend"><span class="m' + (p[i].tipo === 'hoy' ? ' r' : p[i].tipo === 'afuera' ? ' a' : '') + '"></span><div class="x"><div class="ti">' +
@@ -938,26 +947,23 @@
     }
     h += '</div><div class="col c-videos"><div class="etq">Tus videos</div>';
     var v = (d.videos && d.videos.items) || [];
-    for (i = 0; i < v.length && i < (SALA ? 3 : 2); i++) {
+    for (i = 0; i < v.length && i < 3; i++) {
       h += '<div class="vid"><div class="mini"' + (v[i].img ? ' style="background-image:url(\'' + esc(v[i].img) + '\')"' : '') +
           '><b>' + esc(v[i].dur || '') + '</b></div><div class="x"><div class="ti">' + esc(v[i].ti) + '</div><div class="su">' +
           thousands(v[i].vistas) + ' vistas' + (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
     }
-    if (SALA) { dia.lastChild.innerHTML = h + '</div>'; return; }
-    dia.lastChild.firstChild.innerHTML = paginaTu(d);
-    dia.lastChild.childNodes[1].innerHTML = d.reloj ? paginaReloj(d.reloj) : '';
-    irPagina(pagina === 1 && !d.reloj ? 0 : pagina);
-    dia.lastChild.lastChild.innerHTML = h + crecerPortales(d.crecer) + '</div>';
+    dia.lastChild.innerHTML = h + '</div>';
   }
-  // Tu día in his room: three pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu salud»
-  // (what his watch, his doctor and the clinic gave) is there only when the feed brings it; «Tu día» is the living room's
-  // four columns, with the way to the YPP under his numbers and the portals under his videos.
+  // Tu día in his room: four pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu salud»
+  // (what his watch, his doctor and the clinic gave) is there only when the feed brings it; «Tu día» is the news, what
+  // waits for him and his videos; «Lo tuyo», his numbers, the way to the YPP and the portals. All of it is read from the
+  // bed, so the living room's four columns take two pages here.
   var pagina = 0;
 
   /** The weight since the start, against the goal: a line drawn once as SVG (no canvas to redraw). */
   function curvaPeso(p) {
-    var W = 560, H = 190, se = p.serie || [], lo = Math.min(p.meta, p.actual) - 0.5, hi = p.inicio + 0.5, i, pts = [];
-    var yv = function (v) { return Math.round(14 + (hi - v) / (hi - lo) * (H - 40)); };
+    var W = 524, H = 176, se = p.serie || [], lo = Math.min(p.meta, p.actual) - 0.5, hi = p.inicio + 0.5, i, pts = [];
+    var yv = function (v) { return Math.round(8 + (hi - v) / (hi - lo) * (H - 60) + 30); };
     // x is the day of the plan (`n`, and `dias` still to go after the last weighing): the way left shows, and the dashed
     // line is the steady way to the goal.
     var todo = (se.length ? se[se.length - 1].n : 0) + (p.dias || 0);
@@ -967,9 +973,9 @@
     var h = '<svg class="curva" width="' + W + '" height="' + H + '">' +
         '<line x1="' + xd(0) + '" y1="' + yv(p.inicio) + '" x2="' + xd(todo) + '" y2="' + yv(p.meta) + '" class="ruta"/>' +
         '<line x1="0" x2="' + W + '" y1="' + yv(p.meta) + '" y2="' + yv(p.meta) + '" class="meta"/>' +
-        '<text x="0" y="' + (yv(p.meta) - 8) + '">meta ' + kg(p.meta) + '</text>' +
+        '<text x="0" y="' + (yv(p.meta) - 10) + '">meta ' + kg(p.meta) + '</text>' +
         '<line x1="0" x2="' + W + '" y1="' + yv(p.inicio) + '" y2="' + yv(p.inicio) + '" class="ini"/>' +
-        '<text x="' + W + '" y="' + (yv(p.inicio) - 8) + '" text-anchor="end">inicio ' + kg(p.inicio) + '</text>' +
+        '<text x="' + W + '" y="' + (yv(p.inicio) - 10) + '" text-anchor="end">inicio ' + kg(p.inicio) + '</text>' +
         '<polyline points="' + pts.join(' ') + '" class="glow"/><polyline points="' + pts.join(' ') + '"/>' +
         '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="7"/></svg>';
     return h;
@@ -984,12 +990,12 @@
   }
 
   function paginaTu(d) {
-    var s = d.salud || {}, m = d.dinero, i, h = '<div class="col c-cuerpo"><div class="etq">Cuerpo' + (s.dia ? ' · ' + esc(s.dia) : '') + '</div>';
+    var s = d.salud || {}, m = d.dinero, i, h = '<div class="col c-cuerpo"><div class="etq">Cuerpo</div>' + (s.dia ? '<div class="su">' + esc(s.dia) + '</div>' : '');
     if (s.peso && s.peso.actual) {
       var p = s.peso;
       h += '<div class="peso"><b>' + kg(p.actual) + '</b><em>kg</em>' + (p.inicio > p.actual ? '<span class="up">▼ ' + kg(p.inicio - p.actual) + ' kg</span>' : '') +
           '<span class="de">' + avancePeso(p) + ' % del camino · ' + esc(p.metaFecha || '') + '</span></div>' + curvaPeso(p);
-    }
+    } else h += '<div class="nada">Peso · sin dato</div>';
     var ra = s.rachas || [];
     if (ra.length) {
       h += '<div class="rachas">';
@@ -1002,13 +1008,16 @@
       if (s.pasos) h += '<div><span class="k2">Pasos ayer</span><b>' + thousands(s.pasos.ayer) + '</b>' + barra(pct(s.pasos.ayer, s.pasos.meta), 'b-salud') + '</div>';
       h += '</div>';
     }
-    h += '</div><div class="col c-plan"><div class="etq">Plan de hoy</div>';
-    var ln = s.linea || [];
+    var ln = s.linea || [], largos = 0;
+    for (i = 0; i < ln.length; i++) if (String(ln[i].de || '').length + (!ln[i].hecho && ln[i].clave === s.ahora ? 8 : 0) > 35) largos++;
+    // A long detail takes a second line; with more of them than the height has room for, only the step of now does.
+    h += '</div><div class="col c-plan' + (largos > 3 ? ' llena' : '') + '"><div class="etq">Plan de hoy</div>';
     for (i = 0; i < ln.length; i++) {
       var est = ln[i].hecho ? 'hecho' : ln[i].clave === s.ahora ? 'actual' : '';
-      h += '<div class="paso ' + est + '"><span class="hora">' + esc(ln[i].hora || '') + '</span><span class="m"></span><div class="x"><div class="ti">' + esc(ln[i].ti) +
-          (est === 'actual' ? '<span class="chip">AHORA</span>' : '') + '</div><div class="su">' + esc(ln[i].de || '') + '</div></div></div>';
+      h += '<div class="paso ' + est + '"><span class="hora">' + esc(ln[i].hora || '') + '</span><span class="m"></span><div class="x"><div class="ti">' + esc(ln[i].ti) + '</div><div class="su">' +
+          (est === 'actual' ? '<span class="chip">ahora · </span>' : '') + esc(ln[i].de || '').replace(/ · ([^·]{1,16})$/, ' · <span class="junto">$1</span>') + '</div></div></div>';
     }
+    if (!ln.length) h += '<div class="nada">sin dato</div>';
     if (s.proteina) {
       h += '<div class="prot"><span class="k2">Proteína</span><b>' + s.proteina.llevas + '</b><em>/ ' + s.proteina.meta + ' g</em>' +
           barra(pct(s.proteina.llevas, s.proteina.meta), 'b-salud') + '</div>';
@@ -1030,6 +1039,7 @@
       }
     }
     var pg = (m && m.pagos) || [];
+    if (!m) h += '<div class="nada">sin dato</div>';
     for (i = 0; i < pg.length && i < 3; i++) {
       h += '<div class="pago ' + esc(pg[i].estado) + '"><span class="m"></span><span class="ti">' + esc(pg[i].ti) + '</span><span class="cuando">' +
           (pg[i].estado === 'urgente' ? faltan(pg[i].dias).toLowerCase() + ' · ' : pg[i].estado === 'atrasado' ? 'atrasado · ' : '') + esc(pg[i].cuando) + '</span></div>';
@@ -1115,24 +1125,50 @@
     return h;
   }
 
-  /** Under his numbers: the way to the YPP. Under his videos: the portals and his website. */
-  function crecerYpp(c) {
-    if (!c || !c.ypp) return '';
-    var y = c.ypp;
-    return '<div class="etq sub">Camino al YPP</div><div class="ypp">' +
-        '<div><span>' + thousands(y.subs) + '<em>/' + thousands(y.subsMeta) + ' subs</em></span>' + barra(pct(y.subs, y.subsMeta), 'b-crece') + '</div>' +
-        '<div><span>' + thousands(y.horas) + '<em>/' + thousands(y.horasMeta) + ' h de vista</em></span>' + barra(pct(y.horas, y.horasMeta), 'b-crece') + '</div>' +
-        '<div><span>' + thousands(y.shorts) + '<em>/' + thousands(y.shortsMeta) + ' vistas de Shorts</em></span>' + barra(pct(y.shorts, y.shortsMeta), 'b-crece') + '</div></div>';
-  }
-  function crecerPortales(c) {
-    if (!c) return '';
-    var h = '', po = c.portales || [], i;
-    if (po.length || c.web) h += '<div class="etq sub">Portales y web</div><div class="nums">';
-    for (i = 0; i < po.length && i < 3; i++) {
-      h += '<div class="n"><div class="red">' + esc(po[i].red) + '</div><div class="v">' + thousands(po[i].v) + '<em>' + esc(po[i].em) + '</em></div><div class="d q">' + esc(po[i].d || '') + '</div></div>';
+  function paginaDia(d) {
+    var i, h = '<div class="col c-noticias"><div class="etq">Noticias</div>', nn = (d.noticias && d.noticias.items) || [],
+        p = (d.pendientes && d.pendientes.items) || [], v = (d.videos && d.videos.items) || [];
+    for (i = 0; i < nn.length && i < 4; i++) h += '<div class="noti">' + noticiaHTML(nn[i]) + '</div>';
+    if (!nn.length) h += '<div class="nada">Todavía no llegan</div>';
+    h += '</div><div class="col c-pendientes"><div class="etq">Pendientes</div>';
+    for (i = 0; i < p.length && i < 4; i++) {
+      h += '<div class="pend"><span class="m' + (p[i].tipo === 'hoy' ? ' r' : p[i].tipo === 'afuera' ? ' a' : '') + '"></span><div class="x"><div class="ti">' +
+          esc(p[i].ti) + '</div><div class="su">' + esc(p[i].su) + '</div></div></div>';
     }
-    if (c.web) h += '<div class="n"><div class="red">torohuar.dev</div><div class="v">' + thousands(c.web.visitas) + '<em>visitas</em></div><div class="d q">' + esc(c.web.d || '') + '</div></div>';
-    return h + (h ? '</div>' : '');
+    if (!p.length) h += '<div class="nada">Nada pendiente</div>';
+    h += '</div><div class="col c-videos"><div class="etq">Tus videos</div>';
+    for (i = 0; i < v.length && i < 3; i++) {
+      h += '<div class="vid"><div class="ti">' + esc(v[i].ti) + '</div><div class="pie"><div class="mini"' + (v[i].img ? ' style="background-image:url(\'' + esc(v[i].img) + '\')"' : '') +
+          '></div><div class="su">' + thousands(v[i].vistas) + ' vistas' + (v[i].dur ? ' · ' + esc(v[i].dur) : '') +
+          (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
+    }
+    if (!v.length) h += '<div class="nada">Todavía no llegan</div>';
+    return h + '</div>';
+  }
+  /** One figure of his: where, how much of what, and the line under it. */
+  function cifra(red, v, em, su, cls) {
+    return '<div class="n ' + (cls || '') + (thousands(v).length + em.length > 24 ? ' larga' : '') + '"><div class="red">' + esc(red) + '</div><div class="v">' + thousands(v) + '<em>' + esc(em) + '</em></div><div class="d' +
+        (/\bq\b/.test(cls || '') ? ' q' : '') + '">' + esc(su || '') + '</div></div>';
+  }
+  function paginaTuyo(d) {
+    var i, r = d.redes || [], c = d.crecer || {}, y = c.ypp, po = c.portales || [], h = '<div class="col c-numeros"><div class="etq">Tus números</div><div class="nums">';
+    for (i = 0; i < r.length && i < 6; i++) h += cifra(r[i].red, r[i].v, r[i].em, r[i].d, (r[i].oro ? 'oro ' : '') + (r[i].q ? 'q' : ''));
+    h += '</div>' + (r.length ? '' : '<div class="nada">Todavía no llegan</div>') + '</div><div class="col c-crece">';
+    if (y) {
+      var pasos = [[y.subs, y.subsMeta, 'subs'], [y.horas, y.horasMeta, 'h de vista'], [y.shorts, y.shortsMeta, 'vistas de Shorts']];
+      h += '<div class="etq">Camino al YPP</div><div class="ypp">';
+      for (i = 0; i < 3; i++) {
+        h += '<div><span>' + thousands(pasos[i][0]) + '<em>de ' + thousands(pasos[i][1]) + ' ' + pasos[i][2] + '</em></span>' + barra(pct(pasos[i][0], pasos[i][1]), 'b-crece') + '</div>';
+      }
+      h += '</div>';
+    }
+    if (po.length || c.web) h += '<div class="etq">Portales y web</div>';
+    for (i = 0; i < po.length && i < 3; i++) h += portal(po[i].red, po[i].v, po[i].em + (po[i].d ? ' · ' + po[i].d : ''));
+    if (c.web) h += portal('torohuar.dev', c.web.visitas, 'visitas' + (c.web.d ? ' · ' + c.web.d : ''));
+    return h + '</div>';
+  }
+  function portal(red, v, em) {
+    return '<div class="portal"><b>' + thousands(v) + '</b><div class="x"><div class="ti">' + esc(red) + '</div><div class="su">' + esc(em) + '</div></div></div>';
   }
   function irPagina(n) {
     pagina = n;
@@ -1147,7 +1183,7 @@
   function pasaPagina(d) {
     var n = pagina + d;
     if (n === 1 && !(diaData && diaData.reloj)) n += d;
-    if (n >= 0 && n <= 2) irPagina(n);
+    if (n >= 0 && n <= 3) irPagina(n);
   }
 
   /** Draws Tu día once, unseen, so its first opening doesn't stall: after the welcome and on coming back. */
@@ -1165,8 +1201,8 @@
     if (tema) {
       // Only what changes: rewriting the same title laid the whole sheet out again as it opened.
       var t = dia.firstChild.firstChild, title = 'Aurora · ' + TEMA[tema], cols = 'cols' + (tema === 'todo' ? '' : ' foco-' + tema);
-      var cuerpo = SALA ? dia.lastChild : dia.lastChild.lastChild;
-      if (!SALA) { cols = 'pagina p-dia ' + cols; irPagina(tema === 'todo' ? 0 : 2); }
+      var cuerpo = SALA ? dia.lastChild : dia.lastChild.childNodes[2];
+      if (!SALA) { cols = 'pagina p-dia ' + (tema === 'numeros' ? 'cols' : cols); irPagina(tema === 'todo' ? 0 : tema === 'numeros' ? 3 : 2); }
       if (t.textContent !== title) t.textContent = title;
       if (cuerpo.className !== cols) cuerpo.className = cols;
       diaTimer = setTimeout(function () { openDia(false); }, 40000);
