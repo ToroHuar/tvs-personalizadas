@@ -1225,14 +1225,26 @@
   var SALUD_MAX = 30 * 60000;
   var salud = {caja: null, pase: '', timer: 0, n: 0};
 
-  function pideSalud(pase, resto) {
+  function pideSalud(pase, resto, desde) {
     var my = ++salud.n;
     if (!SALA || !pase || !C.auroraFeed) return;
+    // Over a film the page is still hidden for a moment after asking to come to the front. Reading it only once in sight
+    // is also what tells the Razer it is really on screen (it takes the pass back at 18 s).
+    if (document.hidden) {
+      desde = desde || Date.now();
+      if (Date.now() - desde < 18000) setTimeout(function () { if (my === salud.n) pideSalud(pase, resto, desde); }, 150);
+      return;
+    }
     get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?t=' + Date.now(), function (j) {
-      if (my !== salud.n || document.hidden) return;
+      if (my !== salud.n) return;
+      if (document.hidden) { if (j) sueltaPase(pase); return; }   // something else came on top meanwhile
       if (j && j.reloj) abreSalud(j.reloj, pase);
       else if (resto) setTimeout(function () { if (my === salud.n) pideSalud(pase, resto - 1); }, 1500);
     }, pase);
+  }
+  /** The Razer drops the pass, and the button on his phone says «Mostrar» again. */
+  function sueltaPase(pase) {
+    get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?oculta=1', function () {}, pase);
   }
   function abreSalud(r, pase) {
     if (sheetOpen) closeSheet();
@@ -1254,8 +1266,7 @@
   function cierraSalud(vuelve) {
     var caja = salud.caja;
     clearTimeout(salud.timer);
-    // The Razer drops the pass, and the button on his phone says «Mostrar» again.
-    get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?oculta=1', function () {}, salud.pase);
+    sueltaPase(salud.pase);
     salud.caja = null;
     salud.pase = '';
     salud.n++;
