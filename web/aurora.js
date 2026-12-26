@@ -1247,6 +1247,7 @@
     get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?oculta=1', function () {}, pase);
   }
   function abreSalud(r, pase) {
+    if (cocina && cocina.abierta()) cocina.cerrar();   // it would open behind it
     if (sheetOpen) closeSheet();
     if (entradasOpen) closeEntradas();
     if (reposo.on) reposar(false);
@@ -2731,7 +2732,7 @@
       if (pide.aurora === 'salud') opened(pide);
       return;
     }
-    if (launchParams().aurora === 'cocina') { appear(); window.AuroraDespierta(); opened(launchParams()); return; }   // asked for by voice or from his phone
+    if (pide.aurora === 'cocina') { appear(); window.AuroraDespierta(); opened(pide); return; }   // asked for by voice or from his phone
     cue();
     if (Q.despertar === 'real') despiertaReal(); else window.AuroraDespierta();   // opened by the room's alarm
     if (Q.despertar && Q.despertar !== 'real' && !SALA) setTimeout(function () { despertar(+Q.despertar, mananaMuestra(), +(Q.n || 0)); }, +(Q.tras || 5200));
