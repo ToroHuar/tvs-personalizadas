@@ -1376,11 +1376,26 @@
   var vozTV = {n: 0, cb: {}};
   window.AuroraVoz = {listo: function (id, ok) { var f = vozTV.cb[id]; delete vozTV.cb[id]; if (f) f(ok); }};
   function hablaTV(texto, fn) {
-    var g = manana.gen, A = andro('habla'), id = ++vozTV.n;
+    var g = manana.gen, A = andro('habla'), leer = 1200 + texto.length * 62, veces = 0;
     function fin() { if (g === manana.gen) fn(); }
-    if (!A) { manana.timer = setTimeout(fin, 1200 + texto.length * 62); return; }
-    vozTV.cb[id] = fin;
-    try { A.habla(texto, id); } catch (e) { delete vozTV.cb[id]; fin(); }
+    if (!A) { manana.timer = setTimeout(fin, leer); return; }
+    // A sentence the voice could not say is tried twice more; if it still can't, it stays on screen long enough to read.
+    // The clock is for an engine that never answers.
+    (function di() {
+      var id = ++vozTV.n, hecho = false;
+      function listo(ok) {
+        if (hecho || g !== manana.gen) return;
+        hecho = true;
+        delete vozTV.cb[id];
+        clearTimeout(manana.timer);
+        if (ok !== false) fin();
+        else if (++veces < 3) manana.timer = setTimeout(di, 700);
+        else manana.timer = setTimeout(fin, leer);
+      }
+      vozTV.cb[id] = listo;
+      manana.timer = setTimeout(function () { var B = andro('calla'); if (B) try { B.calla(); } catch (e) {} listo(false); }, 15000 + leer * 2);
+      try { A.habla(texto, id); } catch (e) { listo(false); }
+    })();
   }
   function callar() {
     manana.gen++;
