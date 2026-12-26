@@ -431,7 +431,7 @@
       cada(vista.querySelectorAll('.comio'), function (e, i) {
         var p = D.hoy[i], n = S.comio[i];
         e.className = 'ab comio corte toca' + (i === S.op ? ' on' : '');
-        e.innerHTML = '<h2>' + esc(p.nombre) + '</h2><b>' + (n ? media(n) : '0') + '</b><span>' + (n > 1 || !n ? 'porciones' : 'porción') + '</span><span>' + (n ? '+' + mil(r.kcal * n) + ' kcal' : 'no comió') + '</span><span>' + (p.meta ? kcalQuedan(p, r.kcal * n) : 'meta por llenar') + '</span>';
+        e.innerHTML = '<h2>' + esc(p.nombre) + '</h2><b>' + (n ? media(n) : '0') + '</b><span>' + (n > 1 || !n ? 'porciones' : 'porción') + '</span><span>' + (n ? '+' + mil(r.kcal * n) + ' kcal' : 'no comió') + '</span><span>' + (p.meta ? kcalQuedan(p, r.kcal * n).replace(' a ', '–') : 'meta por llenar') + '</span>';
       });
       pie('¿Quién comió, y cuánto?', [['◀ ▶', 'quién'], ['▲ ▼', 'porciones'], ['OK', 'guardar y terminar']]);
     }
