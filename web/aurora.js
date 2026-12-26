@@ -735,6 +735,7 @@
     tk.i = (tk.i + 1) % tk.list.length;
     var next = tk.lines[1 - tk.on];
     next.innerHTML = noticiaHTML(tk.list[tk.i]);
+    estrecha(next.querySelector('.ti'));   // the whole headline, never cut mid-word
     tk.lines[tk.on].className = 'lin';
     next.className = 'lin ve';
     tk.on = 1 - tk.on;

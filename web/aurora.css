@@ -382,7 +382,7 @@ html.aurora, html.aurora * { outline: none !important; }
 /* The core alone in the middle; notices either side of it, in a quiet frame. */
 .calma #aurora .cab { left: 84px; top: 70px; }
 .calma #aurora .saludo { font-size: 52px; }
-.calma #aurora .ahora { left: 260px; top: 772px; width: 1400px; text-align: center; }
+.calma #aurora .ahora { left: 100px; top: 772px; width: 1720px; text-align: center; }
 .calma #aurora .ahora .tk { height: 96px; }
 .calma #aurora .ahora .ti { font-size: 32px; -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; }
 .calma #aurora .lado { top: 346px; }
