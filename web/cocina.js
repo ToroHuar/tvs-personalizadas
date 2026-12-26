@@ -692,7 +692,7 @@
         COSAS = j.cosas; RECETAS = j.recetas;
         cada(COSAS, function (c) { COSA[c.id] = c; c.corto = c.nombre.replace(/ \(.*| para el ceviche| en bolsitas| en agua| natural| entero| magro| descremada o light| light$/g, ''); });
         // la foto viaja con la app; una receta nueva sale con sus minutos hasta la próxima instalación
-        cada(RECETAS, function (r) { if (!r.foto) return; var im = new Image(); r.plato = 'recetas/' + r.foto.split('/').pop(); im.onload = function () { var z = encuadre(r); abreFoto(im, r.plato, z[0], z[1]); }; im.onerror = function () { r.plato = null; suelta(); if (abierta && /^(cocino|recetas)$/.test(S.en)) DIBUJA[S.en](); }; im.src = r.plato; });
+        cada(RECETAS, function (r) { if (!r.foto) return; var im = new Image(); r.plato = 'recetas/' + r.foto.split('/').pop(); im.onload = function () { var z = encuadre(r); abreFoto(im, r.plato, z[0], z[1]); }; im.onerror = function () { r.plato = null; arma(); suelta(); if (abierta && /^(cocino|recetas)$/.test(S.en)) DIBUJA[S.en](); }; im.src = r.plato; });
         luego(true);
       });
     }
