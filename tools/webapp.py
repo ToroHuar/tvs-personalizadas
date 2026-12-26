@@ -143,6 +143,10 @@ def files(config, made_by):
     # Aurora's sample data and its pictures are personal: they live in aurora.local/, out of git, and only a local
     # build carries them (aurora/ in the app, the data in CONFIG.auroraSample).
     local = os.path.join(ROOT, 'aurora.local')
+    if config.get('homeStyle') == 'aurora' and not os.path.isdir(os.path.join(local, 'voz')):
+        # A new worktree doesn't have it: installing that build would silently take the spoken greeting off the TV.
+        print('WARNING: no aurora.local/voz here: this build has no spoken greeting. Copy aurora.local/ from another worktree.',
+              file=sys.stderr)
     if config.get('homeStyle') == 'aurora' and os.path.isdir(local):
         config = dict(config)
         for name in sorted(os.listdir(local)):
