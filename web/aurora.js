@@ -679,7 +679,7 @@
     L.key = t.key;
     L.cls = t.cls;
     L.ocupado = false;
-    c.className = 'tarjeta';   // no transition while it is set small, out of sight
+    c.className = 'tarjeta ' + t.cls;   // no transition while it is set small, out of sight; measured as what it is
     c.lastChild.innerHTML = t.html;
     encuadra(c.lastChild);
     xf(c, L.izq ? 36 : -36, L.altos[a], 0.5, 0);
@@ -735,6 +735,7 @@
     tk.i = (tk.i + 1) % tk.list.length;
     var next = tk.lines[1 - tk.on];
     next.innerHTML = noticiaHTML(tk.list[tk.i]);
+    estrecha(next.querySelector('.ti'));   // the whole headline, never cut mid-word
     tk.lines[tk.on].className = 'lin';
     next.className = 'lin ve';
     tk.on = 1 - tk.on;
