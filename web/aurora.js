@@ -2390,7 +2390,9 @@
   /** The room's alarm lights the screen up to 10 s before it opens Aurora calling (Despertar.fire): in its first half
    *  minute the welcome waits, so she doesn't greet over it. The ms left, 0 the rest of the day. */
   function alarmaLlega() {
-    var m = /^(\d\d?):(\d\d)$/.exec(C.auroraAlarm || ''), d = new Date();
+    var d = new Date(), una = (C.auroraAlarmaUna || '').split(' ');   // another hour, on that date only
+    var hoy = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    var m = /^(\d\d?):(\d\d)$/.exec((una[0] === hoy && una[1]) || C.auroraAlarm || '');
     var va = m && !SALA ? d.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2]).getTime() : -1;
     return va >= 0 && va < 30000 ? 30000 - va : 0;
   }
