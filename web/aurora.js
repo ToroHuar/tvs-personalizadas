@@ -917,7 +917,7 @@
     dia = el('div', 'ab dia', root);
     if (SALA) dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="meta">▲ para volver</span></div><div class="cols"></div>';
     else dia.innerHTML = '<div class="tira"><span class="etq">Aurora · ' + TEMA.todo + '</span><span class="pgs"><span class="pg on">Tú</span><span class="pg pg-reloj">Tu salud</span><span class="pg">Tu día</span></span>' +
-        '<span class="meta">◀ ▶ cambiar · ▲ para volver</span></div><div class="paginas en-0 sin-reloj"><div class="pagina p-tu cols"></div><div class="pagina p-reloj cols"></div><div class="pagina p-dia cols"></div></div>';
+        '<span class="meta">◀ ▶ cambiar · ▲ volver</span></div><div class="paginas en-0 sin-reloj"><div class="pagina p-tu cols"></div><div class="pagina p-reloj cols"></div><div class="pagina p-dia cols"></div></div>';
   }
   function renderDia(d) {
     diaData = d;
@@ -1050,11 +1050,11 @@
   function arco24(r, de, a) { return 'M' + polar(r, de) + 'A' + r + ' ' + r + ' 0 ' + (a - de > 720 ? 1 : 0) + ' 1 ' + polar(r, a); }
 
   function anillo24(r) {
-    var h, p, i, s = '<svg class="dia24" width="570" height="570" viewBox="-180 -180 360 360">' +
+    var h, p, i, s = '<svg class="dia24" width="560" height="560" viewBox="-190 -190 380 380">' +
         '<defs><radialGradient id="r-nuc"><stop offset="0" stop-color="#7b3f62"/><stop offset=".62" stop-color="#3a2242"/>' +
         '<stop offset="1" stop-color="#0b1b2d" stop-opacity=".2"/></radialGradient></defs>';
     for (h = 0; h < 24; h++) s += '<path d="M' + polar(h % 6 ? 153 : 150, h * 60) + 'L' + polar(157, h * 60) + '" class="marca' + (h % 6 ? '' : ' g') + '"/>';
-    for (h = 0; h < 24; h += 6) { p = polar(168, h * 60); s += '<text x="' + p[0] + '" y="' + (p[1] + 4) + '" class="h">' + h + '</text>'; }
+    for (h = 0; h < 24; h += 6) { p = polar(174, h * 60); s += '<text x="' + p[0] + '" y="' + (p[1] + 8) + '" class="h">' + h + '</text>'; }
     s += '<circle r="132" class="pista"/><circle r="84" class="guia"/><g class="orbita"><path d="' + arco24(70, 60, 520) + '"/><path d="' +
         arco24(70, 780, 1240) + '"/></g>';
     var f = (r.noche && r.noche.fases) || [];
@@ -1082,8 +1082,8 @@
     if (ultimo) s += '<circle cx="' + ultimo[0] + '" cy="' + ultimo[1] + '" r="4" class="ultimo"/>';
     var lat = r.reposo ? ' style="-webkit-animation-duration:' + (60 / r.reposo.v).toFixed(2) + 's;animation-duration:' + (60 / r.reposo.v).toFixed(2) + 's"' : '';
     s += '<g class="' + (r.reposo ? 'late' : '') + '"' + lat + '><circle r="60" fill="url(#r-nuc)"/></g>';
-    return s + (r.reposo ? '<text y="8" class="lpm">' + esc(r.reposo.v) + '</text><text y="27" class="lpm-su">lpm en reposo</text>' :
-        '<text y="1" class="lpm-su">Pulso en reposo</text><text y="20" class="lpm-su">sin dato</text>') + '</svg>';
+    return s + (r.reposo ? '<text y="3" class="lpm">' + esc(r.reposo.v) + '</text><text y="25" class="lpm-su">lpm</text><text y="46" class="lpm-su">en reposo</text>' :
+        '<text y="-14" class="lpm-su">Pulso</text><text y="9" class="lpm-su">en reposo</text><text y="36" class="lpm-su">sin dato</text>') + '</svg>';
   }
   /** One figure: its name, the figure (or «sin dato»), and when and where it is from (or why it's missing). */
   function dato(k, x, em, falta, cls) {
@@ -1099,18 +1099,18 @@
           (FASE[pa[i].f] || FASE.dormido) + '"></i></div><u>' + esc(pa[i].v) + '</u></div>';
     }
     if (no.length) {
-      h += '<div class="noches">';
+      h += '<div class="noches' + (pa.length ? '' : ' solas') + '">';
       for (i = 0; i < no.length; i++) {
         h += '<div class="' + (no[i].m ? '' : 'no') + (i === no.length - 1 ? ' hoy' : '') + '"><div class="x"><i style="height:' + (no[i].m ? Math.min(100, Math.round(no[i].m / 6)) : 80) +
             '%"></i></div><span>' + esc(no[i].d) + '</span></div>';
       }
       h += '</div>';
     }
-    h += '</div><div class="col c-corazon"><div class="etq">Corazón</div>' + dato('Presión', r.presion, 'mmHg', 'se anota desde el celular', 'mayor') +
+    var cl = r.clinica && {v: r.clinica.ti + (r.clinica.v ? ' · ' + r.clinica.v : ''), su: r.clinica.su + (r.clinica.cuantos > 1 ? ' · ' + r.clinica.cuantos + ' resultados' : '')};
+    h += '</div><div class="col c-corazon' + (cl && cl.v.length > 26 ? ' llena' : '') + '"><div class="etq">Corazón</div>' + dato('Presión', r.presion, 'mmHg', 'se anota desde el celular', 'mayor') +
         '<div class="par">' + dato('Pulso de hoy', r.pulso, '', 'no llegó hoy') + dato('Oxígeno', r.oxigeno, '%', 'no llegó del reloj') + '</div>' +
-        dato('ECG', r.ecg, '', 'se guarda desde el celular', 'fila') + dato('Pasos', r.pasos, '', 'no llegaron', 'fila') +
-        dato('Clínica', r.clinica && {v: r.clinica.ti + (r.clinica.v ? ' · ' + r.clinica.v : ''), su: r.clinica.su +
-            (r.clinica.cuantos > 1 ? ' · ' + r.clinica.cuantos + ' resultados' : '')}, '', 'todavía no hay resultados', 'fila') + '</div>';
+        dato('ECG', r.ecg, '', 'se guarda desde el celular', 'fila') + dato('Pasos', r.pasos, '', 'no llegaron', 'fila pasos') +
+        dato('Clínica', cl, '', 'todavía no hay resultados', 'fila') + '</div>';
     if (r.medico && r.medico.length) h += '<div class="medico"><b>Que lo vea tu médico</b><span>' + esc(r.medico.join(' · ')) + '</span></div>';
     return h;
   }

@@ -566,9 +566,10 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .tarjeta .ypp .barra { margin: 4px 0 0; height: 4px; }
 
 /* Tu día's two pages: one fades out a little to the side as the other comes in from the other side. */
-#aurora .dia .pgs { font-family: Michroma, sans-serif; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; }
-#aurora .dia .pg { color: #3d5a70; margin: 0 18px; -webkit-transition: color 400ms; transition: color 400ms; }
+#aurora .dia .pgs { font-family: Michroma, sans-serif; font-size: 25px; letter-spacing: .08em; white-space: nowrap; text-transform: uppercase; }
+#aurora .dia .pg { color: #6f8ca2; margin: 0 18px; -webkit-transition: color 400ms; transition: color 400ms; }
 #aurora .dia .pg.on { color: #bfefff; text-shadow: 0 0 14px rgba(79,216,255,.5); }
+#aurora .dia .pgs + .meta { font-family: Saira, sans-serif; font-size: 32px; line-height: 1; letter-spacing: 0; text-transform: none; color: #9db8cb; white-space: nowrap; }
 #aurora .dia .paginas { position: relative; height: 700px; }
 #aurora .dia .p-reloj { height: 700px; }
 #aurora .dia .pagina { position: absolute; left: 0; top: 0; width: 1752px; will-change: transform, opacity;
@@ -714,58 +715,65 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .despierta.f2 .dz-habla.cambia { opacity: 0; -webkit-transform: translateY(14px); transform: translateY(14px); -webkit-transition: opacity 340ms, -webkit-transform 340ms; transition: opacity 340ms, transform 340ms; }
 
 /* «Tu salud» (his room): the ring of 24 hours, his sleep and his heart. The core beats and the orbit turns only while the
-   page is the one on screen. */
-#aurora .dia .p-reloj .col { width: 510px; margin-right: 46px; }
-#aurora .dia .p-reloj .c-24 { width: 640px; text-align: center; }
+   page is the one on screen. Read from the bed (50", ~3 m): nothing in it is under 32 px, and the grey lines are Saira 400,
+   not the thin mono. Sleep and heart start beside the core, above the ring's title, to have the height for it. */
+#aurora .dia .p-reloj { top: -96px; height: 796px; }
+#aurora .dia .p-reloj .col { width: 552px; margin-right: 44px; }
+#aurora .dia .p-reloj .c-24 { width: 560px; padding-top: 96px; text-align: center; }
 #aurora .dia .p-reloj .c-24 .etq { text-align: left; }
 #aurora .dia .p-reloj .c-corazon { margin-right: 0; }
-#aurora .dia .p-reloj .col > .etq { color: #f4a9c6; border-bottom-color: rgba(244,169,198,.35); }
-#aurora .dia .dia24 { display: block; margin: 4px auto 0; overflow: visible; }
+#aurora .dia .p-reloj .col > .etq { font-size: 25px; letter-spacing: .12em; padding-bottom: 12px; margin-bottom: 4px; color: #f4a9c6; border-bottom-color: rgba(244,169,198,.35); }
+#aurora .dia .dia24 { display: block; margin: 14px auto 0; overflow: visible; }
 #aurora .dia .dia24 .marca { stroke: #2c5674; }
 #aurora .dia .dia24 .marca.g { stroke: #a3c3d8; stroke-width: 1.4; }
-#aurora .dia .dia24 .h { font-family: PlexMono, monospace; font-size: 11px; fill: #a3c3d8; text-anchor: middle; }
+#aurora .dia .dia24 .h { font-family: Saira, sans-serif; font-weight: 400; font-size: 23px; fill: #a3c3d8; text-anchor: middle; }
 #aurora .dia .dia24 .pista { fill: none; stroke: rgba(15,59,92,.6); stroke-width: 16; }
 #aurora .dia .dia24 .guia { fill: none; stroke: rgba(244,169,198,.16); stroke-dasharray: 1.5 5; }
 #aurora .dia .dia24 .orbita path { fill: none; stroke: rgba(79,216,255,.4); }
 #aurora .dia .dia24 .pulso { fill: none; stroke: #f4a9c6; stroke-width: 2.2; stroke-linecap: round; }
 #aurora .dia .dia24 .pulso.halo { stroke-width: 8; stroke-opacity: .2; }
 #aurora .dia .dia24 .ultimo { fill: #fff; stroke: #f4a9c6; stroke-width: 2; }
-#aurora .dia .dia24 .lpm { font-family: Saira, sans-serif; font-weight: 300; font-size: 46px; fill: #f4fbff; text-anchor: middle; }
-#aurora .dia .dia24 .lpm-su { font-family: Saira, sans-serif; font-weight: 300; font-size: 12.5px; fill: #d8e8f3; text-anchor: middle; }
+#aurora .dia .dia24 .lpm { font-family: Saira, sans-serif; font-weight: 300; font-size: 52px; fill: #f4fbff; text-anchor: middle; }
+#aurora .dia .dia24 .lpm-su { font-family: Saira, sans-serif; font-weight: 400; font-size: 22px; fill: #d8e8f3; text-anchor: middle; }
 #aurora .dia.abierta .en-1 .orbita { -webkit-animation: au-gira 40s linear infinite; animation: au-gira 40s linear infinite; }
 #aurora .dia.abierta .en-1 .late { -webkit-animation: au-latido 1s ease-in-out infinite; animation: au-latido 1s ease-in-out infinite; }
 @-webkit-keyframes au-latido { 0%, 60%, 100% { -webkit-transform: scale(1); } 14% { -webkit-transform: scale(1.075); } 28% { -webkit-transform: scale(.99); } 42% { -webkit-transform: scale(1.035); } }
 @keyframes au-latido { 0%, 60%, 100% { transform: scale(1); } 14% { transform: scale(1.075); } 28% { transform: scale(.99); } 42% { transform: scale(1.035); } }
-#aurora .dia .dato { padding: 12px 0 10px; min-width: 0; }
-#aurora .dia .k3 { display: block; font-size: 22px; font-weight: 300; color: #a3c3d8; }
-#aurora .dia .dato b { display: block; font-family: Saira, sans-serif; font-weight: 300; font-size: 46px; line-height: 1.15; color: #f4fbff; white-space: nowrap; }
-#aurora .dia .dato.mayor b { font-size: 78px; line-height: 1.08; }
+#aurora .dia .dato { padding: 10px 0 9px; min-width: 0; }
+#aurora .dia .k3 { display: block; font-size: 34px; line-height: 1.2; font-weight: 400; color: #a3c3d8; }
+#aurora .dia .dato b { display: block; font-family: Saira, sans-serif; font-weight: 300; font-size: 60px; line-height: 1.1; color: #f4fbff; white-space: nowrap; }
+#aurora .dia .dato.mayor b { font-size: 92px; line-height: 1.02; }
 #aurora .dia .dato.fila { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between;
-  border-top: 1px solid rgba(18,80,122,.6); padding: 11px 0; }
+  border-top: 1px solid rgba(18,80,122,.6); padding: 7px 0; }
 #aurora .dia .dato.fila .k3 { color: #e4f5ff; }
-#aurora .dia .dato.fila b { max-width: 400px; font-size: 24px; line-height: 1.3; white-space: normal; text-align: right; }
+#aurora .dia .dato.fila b { max-width: 430px; font-size: 34px; line-height: 1.2; font-weight: 400; white-space: normal; text-align: right; }
 #aurora .dia .dato.fila .orig { width: 100%; }
+/* A clinic result with a long name takes two or three lines: the steps go in one and the rows close up. */
+#aurora .dia .llena .dato.fila { padding: 4px 0; }
+#aurora .dia .llena .dato.pasos .orig { width: auto; -webkit-flex: 1; flex: 1; margin-left: 16px; }
+#aurora .dia .llena .dato.pasos b { -webkit-order: 1; order: 1; }
 #aurora .dia .dato b.falta { color: #7f9cb2; }
-#aurora .dia .mayor b.falta { font-size: 44px; line-height: 1.915; }
-#aurora .dia .par b.falta { font-size: 32px; line-height: 1.65; }
-#aurora .dia .dato b em { font-style: normal; font-size: 24px; color: #a3c3d8; margin-left: 8px; }
-#aurora .dia .dato .orig { display: block; font-family: PlexMono, monospace; font-size: 18px; line-height: 1.3; color: #9db8cb; }
+#aurora .dia .mayor b.falta { font-size: 52px; line-height: 1.805; }
+#aurora .dia .par b.falta { font-size: 42px; line-height: 1.571; }
+#aurora .dia .dato b em { font-style: normal; font-size: 36px; color: #a3c3d8; margin-left: 8px; }
+#aurora .dia .dato .orig { display: block; font-weight: 400; font-size: 32px; line-height: 1.2; color: #9db8cb; }
 #aurora .dia .par { display: -webkit-flex; display: flex; border-top: 1px solid rgba(18,80,122,.6); }
 #aurora .dia .par .dato { width: 50%; padding-right: 14px; }
-#aurora .dia .fase { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 7px 0; font-size: 23px; font-weight: 300; }
-#aurora .dia .fase span { width: 128px; }
-#aurora .dia .fase .barra { -webkit-flex: 1; flex: 1; height: 10px; margin: 0; }
+#aurora .dia .fase { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 4px 0; font-size: 34px; line-height: 1.2; font-weight: 400; }
+#aurora .dia .fase span { width: 172px; }
+#aurora .dia .fase .barra { -webkit-flex: 1; flex: 1; height: 14px; margin: 0; }
 #aurora .dia .fase .barra i { box-shadow: none; }
-#aurora .dia .fase u { width: 126px; text-align: right; text-decoration: none; font-family: PlexMono, monospace; font-size: 21px; color: #f1faff; }
-#aurora .dia .noches { display: -webkit-flex; display: flex; margin-top: 20px; }
+#aurora .dia .fase u { width: 136px; text-align: right; text-decoration: none; white-space: nowrap; color: #f1faff; }
+#aurora .dia .noches { display: -webkit-flex; display: flex; margin-top: 22px; }
 #aurora .dia .noches > div { -webkit-flex: 1; flex: 1; text-align: center; }
 #aurora .dia .noches .x { position: relative; height: 170px; margin-bottom: 8px; }
-#aurora .dia .noches i { position: absolute; left: 50%; bottom: 0; width: 38px; margin-left: -19px; background: linear-gradient(180deg, #93abff, rgba(77,99,224,.35)); }
+#aurora .dia .noches.solas .x { height: 360px; }
+#aurora .dia .noches i { position: absolute; left: 50%; bottom: 0; width: 46px; margin-left: -23px; background: linear-gradient(180deg, #93abff, rgba(77,99,224,.35)); }
 #aurora .dia .noches .no i { background: none; border: 1px dashed rgba(127,156,178,.45); border-bottom: 0; }
 #aurora .dia .noches .hoy i { background: linear-gradient(180deg, #cdd8ff, #93abff); }
 #aurora .dia .noches .hoy.no i { background: none; }
-#aurora .dia .noches span { font-family: PlexMono, monospace; font-size: 18px; color: #9db8cb; }
+#aurora .dia .noches span { font-size: 32px; line-height: 1.2; font-weight: 400; color: #9db8cb; }
 #aurora .dia .noches .hoy span { color: #f1faff; }
-#aurora .dia .medico { position: absolute; left: 0; right: 0; bottom: -34px; padding: 12px 22px; font-size: 22px; font-weight: 300; line-height: 1.3;
+#aurora .dia .medico { position: absolute; left: 0; right: 0; bottom: -34px; padding: 12px 24px; font-size: 32px; font-weight: 400; line-height: 1.25;
   background: rgba(191,239,255,.07); border: 1px solid rgba(191,239,255,.22); }
 #aurora .dia .medico b { font-weight: 500; color: #bfefff; margin-right: 18px; }
