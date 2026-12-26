@@ -2379,7 +2379,8 @@
       },
       sonido: function (que) { if (que === 'antes' || que === 'despues') stepSound(que === 'antes' ? -1 : 1); else panelSound(tono[que === 'timer' ? 'aviso' : que]); },
       puede: function () { return !manana.on && !armed && !document.hidden; },
-      fuera: function () { return manana.on || armed; }
+      fuera: function () { return manana.on || armed; },
+      tapa: function (si) { clearTimeout(tapaT); tapaT = setTimeout(function () { tapada = si; if (welcomed) settle(); }, si ? 400 : 0); }   // covered: her rings and panels wait
     });
     setInterval(function () { if (c.abierta()) reposo.tocado = Date.now(); }, 5000);   // a recipe stays on screen
     return c;
@@ -2595,9 +2596,9 @@
   /** After the welcome, whatever is drawn again shows at once. */
   // LG's settings open over Aurora without hiding it (2026-12-11: it kept turning at 35–50 a second behind them and the
   // menu crawled). It loses the focus, though: until it comes back, nothing turns.
-  var blurred = false;
+  var blurred = false, tapada = false, tapaT = 0;
   function settle() {
-    var cls = 'listo hecho' + (document.hidden || blurred || entrando ? ' quieto' : '');
+    var cls = 'listo hecho' + (document.hidden || blurred || tapada || entrando ? ' quieto' : '');
     if (root.className !== cls) root.className = cls;
   }
   window.addEventListener('blur', function () { blurred = true; if (welcomed) settle(); });
