@@ -498,7 +498,7 @@
       grupos[2].push({key: 'i' + it[i].ti, cls: 't-itch',
         html: '<div class="k">itch.io</div><div class="ti">' + esc(it[i].ti) + '</div><div class="cifra"><b>' + thousands(it[i].vistas) +
             '</b><span>visitas</span>' + (it[i].descargas ? '<b>' + thousands(it[i].descargas) + '</b><span>descargas</span>' : '') +
-            (it[i].hoy ? '<span class="up">▲ ' + thousands(it[i].hoy) + ' hoy</span>' : '') + '</div>'});
+            '</div>' + (it[i].hoy ? '<div class="su"><span class="up">▲ ' + thousands(it[i].hoy) + ' hoy</span></div>' : '')});
     }
     // The channel and the other networks: one card per network, its main number big and the rest beside it.
     it = d.redes || [];
@@ -631,6 +631,35 @@
     }
     return L;
   }
+  // Whatever a panel says stays inside its frame (Tony, 2026-12-26): a long name takes a second line, and what still
+  // doesn't fit is drawn a little smaller, as a whole, so its parts keep their proportions.
+  function pasado(e) {
+    var hijos = e.querySelectorAll('.ti, .su, .cifra, .ypp'), i, x;
+    for (i = 0; i < hijos.length; i++) {
+      x = hijos[i];
+      if (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 12) return true;
+    }
+    x = e.lastChild ? e.lastChild.getBoundingClientRect().bottom - e.firstChild.getBoundingClientRect().top : 0;
+    return x > e.getBoundingClientRect().height * 0.94;
+  }
+  /** One line too wide for its place, a little smaller. */
+  function estrecha(e) {
+    e.style.zoom = 1;
+    if (e.clientWidth && e.scrollWidth > e.clientWidth + 1) e.style.zoom = Math.max(0.55, Math.floor(e.clientWidth / e.scrollWidth * 98) / 100);
+  }
+  function encuadra(e) {
+    var c = e.querySelector('.cifra');
+    if (c) estrecha(c);
+    for (var z = 100; z >= 64; z -= 6) {
+      e.style.zoom = z / 100;
+      if (!pasado(e)) return;
+    }
+  }
+  /** Tu día: the names and figures too wide for their column, each a little smaller. */
+  function encuadraDia() {
+    var l = dia.querySelectorAll('.ti, .n .v, .vid .su'), i;
+    for (i = 0; i < l.length; i++) estrecha(l[i]);
+  }
   function xf(e, x, y, s, o) {
     e.style.webkitTransform = e.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
     e.style.opacity = o;
@@ -652,6 +681,7 @@
     L.ocupado = false;
     c.className = 'tarjeta';   // no transition while it is set small, out of sight
     c.lastChild.innerHTML = t.html;
+    encuadra(c.lastChild);
     xf(c, L.izq ? 36 : -36, L.altos[a], 0.5, 0);
     requestAnimationFrame(function () { requestAnimationFrame(function () {
       c.className = 'tarjeta ve ' + t.cls;
@@ -929,6 +959,7 @@
       ps[2].innerHTML = paginaDia(d);
       ps[3].innerHTML = paginaTuyo(d);
       irPagina(pagina === 1 && !d.reloj ? 0 : pagina);
+      encuadraDia();
       return;
     }
     var h = '<div class="col c-noticias"><div class="etq">Noticias</div>', i;
@@ -950,10 +981,11 @@
     var v = (d.videos && d.videos.items) || [];
     for (i = 0; i < v.length && i < 3; i++) {
       h += '<div class="vid"><div class="mini"' + (v[i].img ? ' style="background-image:url(\'' + esc(v[i].img) + '\')"' : '') +
-          '><b>' + esc(v[i].dur || '') + '</b></div><div class="x"><div class="ti">' + esc(v[i].ti) + '</div><div class="su">' +
+          '><b>' + esc(v[i].dur || '') + '</b></div><div class="x"><div class="ti">' + esc((v[i].ti || '').replace(/\s*#shorts\b/i, '')) + '</div><div class="su">' +
           thousands(v[i].vistas) + ' vistas' + (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
     }
     dia.lastChild.innerHTML = h + '</div>';
+    encuadraDia();
   }
   // Tu día in his room: four pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu salud»
   // (what his watch, his doctor and the clinic gave) is there only when the feed brings it; «Tu día» is the news, what
