@@ -119,4 +119,31 @@ final class AuroraVoz extends UtteranceProgressListener implements TextToSpeech.
             AppLog.w("aurora volumen: " + e.getMessage());
         }
     }
+
+    /** At least pct: raised if it is lower, left alone if it is louder. */
+    void atLeast(int pct) {
+        AudioManager am = app.getSystemService(AudioManager.class);
+        if (am == null) return;
+        int step = VolumenMinimo.step(pct, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        try {
+            if (am.getStreamVolume(AudioManager.STREAM_MUSIC) < step) am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0);
+        } catch (SecurityException e) {   // Do Not Disturb
+            AppLog.w("aurora volumen: " + e.getMessage());
+        }
+    }
+
+    boolean muted() {
+        AudioManager am = app.getSystemService(AudioManager.class);
+        return am != null && am.isStreamMute(AudioManager.STREAM_MUSIC);
+    }
+
+    void mute(boolean on) {
+        AudioManager am = app.getSystemService(AudioManager.class);
+        if (am == null) return;
+        try {
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, on ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+        } catch (SecurityException e) {   // Do Not Disturb
+            AppLog.w("aurora silencio: " + e.getMessage());
+        }
+    }
 }
