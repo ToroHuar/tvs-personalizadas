@@ -1301,6 +1301,7 @@
     for (var i = 0; i < plan.temas.length; i++) dots += '<i class="' + (i < n ? 'ya' : i === n ? 'on' : '') + '"></i>';
     dz.querySelector('.dz-tema').textContent = t.tema;
     dz.querySelector('.dz-tema').className = 'dz-tema' + (t.urge ? ' urge' : '');
+    dz.querySelector('.dz-frase').className = 'dz-frase' + (t.partes && t.partes.join(' ').length > 200 ? ' larga' : '');
     dz.querySelector('.dz-frase').innerHTML = t.frase;
     dz.querySelector('.dz-ficha').innerHTML = t.ficha || '';
     dz.querySelector('.dz-temas').innerHTML = dots;
@@ -1308,6 +1309,96 @@
     var html = document.documentElement;
     html.className = html.className.replace(/ despertando/g, '') + ' despertando';
     nucClass('responde', fase === 2);
+  }
+
+  // The Razer writes the whole morning (servidor/tv-datos/manana_tv.py in ToroHuar's Aurora): subjects, sentences and
+  // cards. Here they are only drawn and said, so new words need no new app. Without it, mananaDe tells the day.
+  var FASE_COL = {profundo: '#4d63e0', rem: '#93abff', ligero: '#3f8fb8', dormido: '#3f8fb8', despierto: '#ffd88f'},
+      FASE_ALTO = {profundo: 92, rem: 64, ligero: 44, dormido: 44, despierto: 20};
+  function anilloSueno(a) {
+    function punto(v) { var w = v / 100 * 2 * Math.PI - Math.PI / 2; return (84 * Math.cos(w)).toFixed(1) + ' ' + (84 * Math.sin(w)).toFixed(1); }
+    function arco(de, a, col) {
+      a = Math.min(a, de + 99.9);
+      return a - de < .5 ? '' : '<path d="M' + punto(de) + ' A84 84 0 ' + (a - de > 50 ? 1 : 0) + ' 1 ' + punto(a) + '" stroke="' + col + '" stroke-width="13" fill="none"/>';
+    }
+    var p = a.partes, arcos = p ? arco(0, p[0], '#93abff') + arco(50.8, 50 + p[1] - .8, '#4fd8ff') + arco(80.8, 80 + p[2] - .8, '#ffd88f') : arco(0, a.v, '#93abff');
+    return '<svg class="an" viewBox="-100 -100 200 200"><circle r="84" fill="none" stroke="rgba(79,216,255,.13)" stroke-width="13"/>' + arcos +
+        '<text y="17" text-anchor="middle" font-family="Michroma" font-size="46" fill="#f6fcff">' + (+a.v) + '</text></svg>';
+  }
+  function nocheDibujo(n) {
+    var x = 0, sv = '', fas = '', i, f;
+    for (i = 0; i < n.fases.length; i++) {
+      f = n.fases[i];
+      sv += '<rect x="' + x + '" y="' + (96 - FASE_ALTO[f[0]]) + '" width="' + Math.max(1, f[1] - .8) + '" height="' + FASE_ALTO[f[0]] + '" fill="' + FASE_COL[f[0]] + '"/>';
+      x += f[1];
+    }
+    for (i = 0; i < n.partes.length; i++) fas += '<span><i style="background:' + FASE_COL[n.partes[i].f] + '"></i>' + esc(n.partes[i].ti + ' ' + n.partes[i].v) + '</span>';
+    return '<div class="nch"><svg viewBox="0 0 ' + Math.max(1, x) + ' 98" preserveAspectRatio="none">' + sv + '</svg><div class="ley"><span>' + esc(n.de) + '</span><span>' +
+        esc(n.a) + '</span></div><div class="fas">' + fas + '</div></div>';
+  }
+  function fichaRazer(t) {
+    var h = '', i, f = t.fichas || [];
+    if (t.anillo || t.noche) h = '<div class="clima">' + (t.anillo ? anilloSueno(t.anillo) : '') + (t.noche ? nocheDibujo(t.noche) : '') + '</div>';
+    if (f.length) {
+      h += '<div class="clima' + (f.length > 3 ? ' g4' : '') + (t.clave === 'pagos' ? ' pagos' : '') + '">';
+      for (i = 0; i < f.length; i++) h += '<div class="t ' + esc(f[i].c || '') + '">' + esc(f[i].v).replace('°', '<span class="gr">°</span>').replace('%', '<span class="pc">%</span>') + '<em>' + esc(f[i].em) + '</em></div>';
+      h += '</div>';
+    }
+    return h + (t.nota ? '<div class="nota">' + esc(t.nota) + '</div>' : '');
+  }
+  function temaRazer(t) {
+    return {clave: t.clave, falta: !!t.falta, tema: t.tema, urge: !!t.urge, partes: t.partes.slice(), intro: t.intro, noti: t.noti, ficha: fichaRazer(t)};
+  }
+  var HORAS = ['las doce', 'la una', 'las dos', 'las tres', 'las cuatro', 'las cinco', 'las seis', 'las siete', 'las ocho', 'las nueve', 'las diez', 'las once'];
+  function sonLas() {
+    var h = new Date(), m = h.getMinutes(), n = HORAS[h.getHours() % 12];
+    return (n === 'la una' ? 'Es ' : 'Son ') + n + (m === 0 ? '' : m === 15 ? ' y cuarto' : m === 30 ? ' y media' : ' y ' + m) + '.';
+  }
+  /** The Razer's morning if it is today's, else null. */
+  function mananaRazer(d) {
+    var m = d && d.manana, h = new Date(), temas = [], i;
+    if (!m || m.dia !== h.getFullYear() + '-' + two(h.getMonth() + 1) + '-' + two(h.getDate()) || !m.temas.length) return null;
+    for (i = 0; i < m.temas.length; i++) temas.push(temaRazer(m.temas[i]));
+    temas[0].partes.unshift(sonLas());
+    return {temas: temas, nunca: temaRazer(m.nunca)};
+  }
+  /**
+   * The night arrived while she was already talking (his iPhone sends it once unlocked): she tells it next. Before the
+   * last subject, if it still hasn't come, she says so once and invents nothing.
+   */
+  function mananaLlega(alFinal) {
+    var p = manana.plan, nueva, i, sueno = null, cuerpo = null, hay = -1;
+    if (!p || !p.nunca || p.sueno) return;
+    for (i = 0; i <= manana.n && i < p.temas.length; i++) if (p.temas[i].clave === 'sueno') { if (!p.temas[i].falta) return; hay = i; }
+    if (hay < 0) return;   // not told yet: mananaSigue takes the newest when its turn comes
+    nueva = mananaRazer(feed);
+    for (i = 0; nueva && i < nueva.temas.length; i++) {
+      if (nueva.temas[i].clave === 'sueno' && !nueva.temas[i].falta) sueno = nueva.temas[i];
+      if (nueva.temas[i].clave === 'cuerpo') cuerpo = nueva.temas[i];
+    }
+    if (sueno) {
+      sueno.partes.unshift('Ya me llegó tu noche.');
+      p.temas.splice(manana.n + 1, 0, sueno);
+      for (i = manana.n + 2; i < p.temas.length; i++) if (p.temas[i].clave === 'cuerpo') p.temas.splice(i--, 1);
+      if (cuerpo) p.temas.splice(manana.n + 2, 0, cuerpo);
+      p.sueno = true;
+    } else if (alFinal) {
+      p.temas.splice(manana.n + 1, 0, p.nunca);
+      p.sueno = true;
+    }
+  }
+  /** On to the next subject; the night and his body, with the newest there is at that moment. */
+  function mananaPasa() {
+    var p = manana.plan, i, nueva;
+    mananaLlega(manana.n === p.temas.length - 2);
+    manana.n++; manana.parte = 0;
+    var t = p.temas[manana.n];
+    if (!t) return false;
+    if (p.nunca && !p.sueno && (t.clave === 'sueno' || t.clave === 'cuerpo')) {
+      nueva = mananaRazer(feed);
+      for (i = 0; nueva && i < nueva.temas.length; i++) if (nueva.temas[i].clave === t.clave) p.temas[manana.n] = nueva.temas[i];
+    }
+    return true;
   }
 
   /** A sample morning for the browser (?despertar=1|2&n=0..4). */
@@ -1330,7 +1421,7 @@
   // screen. Any key is his «yes»: she tells him the day in the TV's own voice (what changes every day), each sentence
   // lit on the screen as it is said, and gives the volume back at the end. Right/OK skips a subject, Back ends it.
 
-  var manana = {on: false, fase: 0, plan: null, wx: null, wxT: 0, n: 0, parte: 0, vol0: -1, vol: 0, intento: 0, timer: 0, audio: null, gen: 0};
+  var manana = {on: false, fase: 0, plan: null, wx: null, wxT: 0, feedT: 0, n: 0, parte: 0, vol0: -1, vol: 0, intento: 0, timer: 0, audio: null, gen: 0};
   var VOL_INICIO = 35, VOL_PASO = 6, VOL_TOPE = 90, INTENTOS = 10;
 
   function andro(m) { var A = window.FmtvAndroid; return A && typeof A[m] === 'function' ? A : null; }
@@ -1348,11 +1439,26 @@
   var vozTV = {n: 0, cb: {}};
   window.AuroraVoz = {listo: function (id, ok) { var f = vozTV.cb[id]; delete vozTV.cb[id]; if (f) f(ok); }};
   function hablaTV(texto, fn) {
-    var g = manana.gen, A = andro('habla'), id = ++vozTV.n;
+    var g = manana.gen, A = andro('habla'), leer = 1200 + texto.length * 62, veces = 0;
     function fin() { if (g === manana.gen) fn(); }
-    if (!A) { manana.timer = setTimeout(fin, 1200 + texto.length * 62); return; }
-    vozTV.cb[id] = fin;
-    try { A.habla(texto, id); } catch (e) { delete vozTV.cb[id]; fin(); }
+    if (!A) { manana.timer = setTimeout(fin, leer); return; }
+    // A sentence the voice could not say is tried twice more; if it still can't, it stays on screen long enough to read.
+    // The clock is for an engine that never answers.
+    (function di() {
+      var id = ++vozTV.n, hecho = false;
+      function listo(ok) {
+        if (hecho || g !== manana.gen) return;
+        hecho = true;
+        delete vozTV.cb[id];
+        clearTimeout(manana.timer);
+        if (ok !== false) fin();
+        else if (++veces < 3) manana.timer = setTimeout(di, 700);
+        else manana.timer = setTimeout(fin, leer);
+      }
+      vozTV.cb[id] = listo;
+      manana.timer = setTimeout(function () { var B = andro('calla'); if (B) try { B.calla(); } catch (e) {} listo(false); }, 15000 + leer * 2);
+      try { A.habla(texto, id); } catch (e) { listo(false); }
+    })();
   }
   function callar() {
     manana.gen++;
@@ -1436,13 +1542,23 @@
     if (s.length) temas.push({tema: 'Para hoy', partes: s});
     return {temas: temas};
   }
-  /** The screen for subject n with its first `hasta` sentences lit. */
+  /** A subject's words with its sentences lit up to `hasta`: in a paragraph, or one under the other with where each is from. */
+  function fraseDe(t, hasta) {
+    var h = '', i, de = t.partes.length - (t.noti || []).length;
+    if (t.noti && de >= 0 && (t.clave.indexOf('noticias') === 0 || t.intro)) {
+      if (t.intro) h = '<span class="dicho">' + esc(t.intro) + '</span>';
+      for (i = 0; i < t.noti.length; i++) h += '<div class="nt' + (i + de <= hasta ? ' ya' : '') + '"><u>' + esc(t.noti[i][0]) + '</u>' +
+          '<span class="' + (i + de <= hasta ? 'dicho' : '') + '">' + esc(t.noti[i][1]) + '</span></div>';
+      return h;
+    }
+    for (i = 0; i < t.partes.length; i++) h += (i ? ' ' : '') + '<span class="' + (i <= hasta ? 'dicho' : '') + '">' + esc(t.partes[i]) + '</span>';
+    return h;
+  }
+  /** The screen for subject n with its first sentences lit. */
   function mananaPinta(cambia) {
     var p = manana.plan, t = p.temas[manana.n];
     if (!t) return;
-    var h = '';
-    for (var i = 0; i < t.partes.length; i++) h += (i ? ' ' : '') + (i <= manana.parte ? '<span class="dicho">' + esc(t.partes[i]) + '</span>' : esc(t.partes[i]));
-    t.frase = h;
+    t.frase = fraseDe(t, manana.parte);
     if (!cambia) { despertar(2, p, manana.n); return; }
     var hb = dz.querySelector('.dz-habla');
     hb.className = 'dz-habla cambia';   // out, new words, back in: never a cut
@@ -1454,8 +1570,7 @@
     hablaTV(t.partes[manana.parte], function () {
       if (g !== manana.gen) return;
       if (++manana.parte < t.partes.length) { mananaPinta(false); mananaSigue(); return; }
-      manana.n++; manana.parte = 0;
-      if (!p.temas[manana.n]) { mananaCierra(); return; }
+      if (!mananaPasa()) { mananaCierra(); return; }
       mananaPinta(true);
       manana.timer = setTimeout(mananaSigue, 900);
     });
@@ -1467,6 +1582,7 @@
   function mananaFin() {
     callar();
     if (manana.vol0 >= 0) volumenA(manana.vol0);
+    clearInterval(manana.feedT);
     manana.on = false; manana.fase = 0;
     if (dz) dz.className = 'ab despierta';
     var html = document.documentElement;
@@ -1492,7 +1608,7 @@
       manana.fase = 2; manana.n = 0; manana.parte = 0;
       volumenA(Math.max(manana.vol0, Math.min(manana.vol || VOL_INICIO, 60)));
       clearTimeout(manana.wxT);
-      manana.plan = mananaDe(feed || {}, manana.wx);   // what is newest now: he may have taken minutes
+      manana.plan = mananaRazer(feed) || mananaDe(feed || {}, manana.wx);   // what is newest now: he may have taken minutes
       if (!manana.plan.temas.length) { mananaFin(); return; }
       mananaPinta(false);
       vozGrabada('entra', function () { manana.timer = setTimeout(mananaSigue, 500); });
@@ -1500,8 +1616,7 @@
       mananaFin();
     } else if (k === K.right || k === K.ok) {   // the next subject
       callar();
-      manana.n++; manana.parte = 0;
-      if (!manana.plan.temas[manana.n]) { mananaCierra(); return; }
+      if (!mananaPasa()) { mananaCierra(); return; }
       mananaPinta(true);
       manana.timer = setTimeout(mananaSigue, 700);
     }
@@ -1528,6 +1643,8 @@
           });
     })();
     setTimeout(loadFeed, 12000);
+    clearInterval(manana.feedT);
+    manana.feedT = setInterval(loadFeed, 30000);   // his night comes when he unlocks his iPhone
   }
   window.AuroraDespierta = function () { var A = andro('despertar'); if (A && A.despertar()) despiertaReal(); };
 
@@ -1700,11 +1817,13 @@
         feedAt = Date.now();
         feedFailed = false;
         var text = JSON.stringify(j);
-        // «Tu salud» stays in memory only: what is kept on the TV for when the Razer is off goes without it.
-        var salud = j.reloj;
+        // «Tu salud» and the morning stay in memory only: what is kept on the TV for when the Razer is off goes without them.
+        var salud = j.reloj, amanece = j.manana;
         delete j.reloj;
+        delete j.manana;
         try { localStorage.setItem(FEED_KEY, JSON.stringify({at: feedAt, feed: j})); } catch (e) {}
         if (salud && !SALA) j.reloj = salud;
+        if (amanece && !SALA) j.manana = amanece;
         // The same news redrawn costs ~250 ms of layout and paint on the TV (2026-12-12): only what changed is drawn.
         if (text !== feedShown) { feedShown = text; render(feed); } else renderEstado();
       } else {

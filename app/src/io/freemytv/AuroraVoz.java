@@ -34,12 +34,10 @@ final class AuroraVoz extends UtteranceProgressListener implements TextToSpeech.
 
     // MARK: - The TV's voice
 
-    /** Says text (Spanish), then done(id, true); done(id, false) at once if the TV has no voice. */
+    /** Says text (Spanish), then done(id, true); done(id, false) if the TV has no voice. A TV that just woke may not have
+     *  its voice ready: after a failed start, the next sentence starts it again. */
     synchronized void say(String text, int id) {
-        if (state < 0) {
-            done.done(id, false);
-            return;
-        }
+        if (state < 0) close();
         if (tts == null) tts = new TextToSpeech(app, this);
         if (state == 0) {
             waiting.add(new String[]{text, String.valueOf(id)});
