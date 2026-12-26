@@ -679,7 +679,7 @@
     L.key = t.key;
     L.cls = t.cls;
     L.ocupado = false;
-    c.className = 'tarjeta';   // no transition while it is set small, out of sight
+    c.className = 'tarjeta ' + t.cls;   // no transition while it is set small, out of sight; measured as what it is
     c.lastChild.innerHTML = t.html;
     encuadra(c.lastChild);
     xf(c, L.izq ? 36 : -36, L.altos[a], 0.5, 0);
