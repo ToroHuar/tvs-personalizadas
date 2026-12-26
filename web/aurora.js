@@ -816,6 +816,7 @@
     return true;
   }
   function mirarReposo() {
+    if (salud.caja) { reposo.tocado = Date.now(); return; }   // he is showing his health: it stays
     if (!REPOSO_MS || reposo.on || !welcomed || armed || blurred || manana.on || document.hidden) return;
     if (Date.now() - reposo.tocado >= REPOSO_MS) reposar(true);
   }
@@ -1194,6 +1195,7 @@
   }
   /** Opens Tu día on a subject (todo: everything lit), or closes it (false). */
   function openDia(tema) {
+    if (salud.caja) { cierraSalud(!tema); if (!tema) return; }
     clearTimeout(diaTimer);
     diaOpen = !!tema;
     if (tema && sheetOpen) closeSheet();
@@ -1212,6 +1214,55 @@
     var was = / responde\b/.test(nuc.className);
     nucClass('regresa', !tema && was);
     nucClass('responde', !!tema);
+  }
+
+  // MARK: - «Tu salud» in the living room, only while he asks for it (2026-12-26)
+  //
+  // The living room's feed never carries his health. When he taps the button on his phone or says it, the Razer's
+  // watcher sends {aurora: 'salud', pase: ...}: a pass good only while it is shown, with which the page asks for it. The
+  // sheet is the room's «Tu salud», built then and taken out of the page when it hides ({aurora: 'salud-no'}, ▲, Back, a
+  // click, another app on top or SALUD_MAX); nothing of it is kept on the TV.
+  var SALUD_MAX = 30 * 60000;
+  var salud = {caja: null, pase: '', timer: 0, n: 0};
+
+  function pideSalud(pase, resto) {
+    var my = ++salud.n;
+    if (!SALA || !pase || !C.auroraFeed) return;
+    get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?t=' + Date.now(), function (j) {
+      if (my !== salud.n || document.hidden) return;
+      if (j && j.reloj) abreSalud(j.reloj, pase);
+      else if (resto) setTimeout(function () { if (my === salud.n) pideSalud(pase, resto - 1); }, 1500);
+    }, pase);
+  }
+  function abreSalud(r, pase) {
+    if (sheetOpen) closeSheet();
+    if (entradasOpen) closeEntradas();
+    if (reposo.on) reposar(false);
+    if (diaOpen) openDia(false);
+    salud.pase = pase;
+    var caja = salud.caja = el('div', 'ab dia salud', root);
+    caja.innerHTML = '<div class="tira"><span class="etq">Aurora · Tu salud</span><span class="meta">▲ ocultar</span></div>' +
+        '<div class="paginas en-1"><div class="pagina p-reloj cols">' + paginaReloj(r) + '</div></div>';
+    diaOpen = true;
+    salud.timer = setTimeout(function () { openDia(false); }, SALUD_MAX);
+    caja.offsetWidth;   // its starting place, before it rises
+    caja.className = 'ab dia salud abierta';
+    nucClass('regresa', false);
+    nucClass('responde', true);
+  }
+  /** Hides it and takes it out of the page; `vuelve`: the core goes back to the middle (Tu día isn't opening instead). */
+  function cierraSalud(vuelve) {
+    var caja = salud.caja;
+    clearTimeout(salud.timer);
+    // The Razer drops the pass, and the button on his phone says «Mostrar» again.
+    get(C.auroraFeed.replace('sala.json', 'sala-salud.json') + '?oculta=1', function () {}, salud.pase);
+    salud.caja = null;
+    salud.pase = '';
+    salud.n++;
+    diaOpen = false;
+    caja.className = 'ab dia salud';
+    setTimeout(function () { if (caja.parentNode) caja.parentNode.removeChild(caja); }, 400);
+    if (vuelve) { nucClass('regresa', true); nucClass('responde', false); }
   }
 
   // MARK: - Aurora wakes him up (room only, 2026-12-17)
@@ -2480,6 +2531,8 @@
     // then cut to black for the welcome (Tony, 2026-12-13 14:46). Kept as it is, 'saludo' fades it out instead.
     if (p.aurora === 'espera') { dormir(); return true; }
     if (p.aurora === 'vuelve') { if (armed) appear(); return false; }
+    if (p.aurora === 'salud') { if (armed) appear(); pideSalud(p.pase, 2); return true; }
+    if (p.aurora === 'salud-no') { salud.n++; if (salud.caja) openDia(false); return true; }
     // Once per time the TV comes on; one that arrives while the welcome is still playing changes nothing.
     if (p.aurora === 'saludo') { if (armed || welcomed) rewelcome(); return true; }
     return false;
@@ -2579,7 +2632,7 @@
     });
   });
   document.addEventListener('webOSRelaunch', function (e) {
-    vlog('relaunch ' + JSON.stringify(launchParams(e)));
+    vlog('relaunch ' + (launchParams(e).aurora || ''));
     // With handlesRelaunch the app comes to the front itself: without this, opening it again while it runs behind
     // LG's menu (Home, or the Razer's watcher) answers yes and shows nothing (as home.js does).
     var p = launchParams(e);
@@ -2601,7 +2654,7 @@
 
   // Fonts first: the satellites are placed by their measured width.
   function start() {
-    vlog('inicio ' + JSON.stringify(launchParams()));
+    vlog('inicio ' + (launchParams().aurora || ''));
     tick();
     loadFeed();
     apps(true);
@@ -2615,9 +2668,11 @@
     if (launchParams().aurora === 'espera') wanted = false;   // started from nothing as the TV went off
     ready = true;
     if (SOLO_REPOSO) { appear(); reposar(true); return; }   // the TV's screensaver
-    if (Q.vuelve || launchParams().aurora === 'vuelve') {   // started again on coming back from an app
+    var pide = launchParams();
+    if (Q.vuelve || pide.aurora === 'vuelve' || pide.aurora === 'salud') {   // started again on coming back from an app
       appear();
       window.AuroraDespierta();
+      if (pide.aurora === 'salud') opened(pide);
       return;
     }
     cue();

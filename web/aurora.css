@@ -569,7 +569,7 @@ html.aurora, html.aurora * { outline: none !important; }
 #aurora .dia .pgs { font-family: Michroma, sans-serif; font-size: 25px; letter-spacing: .08em; white-space: nowrap; text-transform: uppercase; }
 #aurora .dia .pg { color: #6f8ca2; margin: 0 18px; -webkit-transition: color 400ms; transition: color 400ms; }
 #aurora .dia .pg.on { color: #bfefff; text-shadow: 0 0 14px rgba(79,216,255,.5); }
-#aurora .dia .pgs + .meta { font-family: Saira, sans-serif; font-size: 32px; line-height: 1; letter-spacing: 0; text-transform: none; color: #9db8cb; white-space: nowrap; }
+#aurora .dia .pgs + .meta, #aurora .dia.salud .tira .meta { font-family: Saira, sans-serif; font-size: 32px; line-height: 1; letter-spacing: 0; text-transform: none; color: #9db8cb; white-space: nowrap; }
 #aurora .dia .paginas { position: relative; height: 700px; }
 #aurora .dia .p-reloj { height: 700px; }
 #aurora .dia .pagina { position: absolute; left: 0; top: 0; width: 1752px; will-change: transform, opacity;
