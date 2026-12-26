@@ -400,5 +400,21 @@ public class AuroraActivity extends Activity {
         public void volumenA(int pct) {
             a.voz.volume(pct);
         }
+
+        /** At least pct (web/volumen.js, before she speaks). */
+        @JavascriptInterface
+        public void volumenMinimo(int pct) {
+            a.voz.atLeast(pct);
+        }
+
+        @JavascriptInterface
+        public boolean silencio() {
+            return a.voz.muted();
+        }
+
+        @JavascriptInterface
+        public void silencioA(boolean on) {
+            a.voz.mute(on);
+        }
     }
 }

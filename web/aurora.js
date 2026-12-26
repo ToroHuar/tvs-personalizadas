@@ -1628,7 +1628,7 @@
     if (manana.intento >= INTENTOS) { if (manana.vol0 >= 0) volumenA(manana.vol0); return; }
     despertar(1, {temas: [{tema: '', frase: ''}]}, 0);   // the hour on screen keeps up
     manana.vol = Math.min(VOL_TOPE, VOL_INICIO + manana.intento * VOL_PASO);
-    volumenA(Math.max(manana.vol, manana.vol0));
+    volumenA(Math.max(manana.vol, manana.vol0, Volumen.minimo()));
     vozGrabada(manana.intento ? 'pide-' + ((manana.intento - 1) % 4 + 1) : (/^10:00$/.test(C.auroraAlarm || '') && new Date().getHours() === 10 ? 'llama-diez' : 'llama'));
     manana.intento++;
     manana.timer = setTimeout(mananaLlama, 60000);
@@ -1639,7 +1639,7 @@
     if (manana.fase === 1) {   // his «yes»
       callar();
       manana.fase = 2; manana.n = 0; manana.parte = 0;
-      volumenA(Math.max(manana.vol0, Math.min(manana.vol || VOL_INICIO, 60)));
+      volumenA(Math.max(manana.vol0, Math.min(manana.vol || VOL_INICIO, 60), Volumen.minimo()));
       clearTimeout(manana.wxT);
       manana.plan = mananaRazer(feed) || mananaDe(feed || {}, manana.wx);   // what is newest now: he may have taken minutes
       if (!manana.plan.temas.length) { mananaFin(); return; }
@@ -1659,6 +1659,7 @@
     if (SALA || manana.on) return;
     despierto();
     callar();
+    Volumen.suelta();   // a greeting may still hold it: the alarm keeps, and gives back, the real one
     var A = andro('volumen');
     manana.on = true; manana.fase = 1; manana.intento = 0; manana.n = 0; manana.parte = 0; manana.wx = null;
     manana.vol0 = A ? A.volumen() : -1;
@@ -1691,6 +1692,8 @@
 
   var VC = 'luna://com.webos.service.voiceconductor/interactor/';
   var FRASES = [
+    ['fuerte', ['habla más fuerte', 'más fuerte', 'speak louder', 'louder']],
+    ['bajo', ['habla más bajo', 'más bajo', 'speak softer', 'speak lower', 'quieter']],
     ['noticias', ['más noticias', 'noticias', 'dame más noticias', 'qué pasa en el mundo', 'qué hay de nuevo']],
     ['pendientes', ['pendientes', 'mis pendientes', 'qué me toca', 'qué tengo que hacer']],
     ['videos', ['mis videos', 'videos', 'cómo van mis videos']],
@@ -1745,6 +1748,11 @@
     if (on) { onda(VOZ); vozTimer = setTimeout(function () { listening(false); }, 9000); }
   }
   function answer(tema) {
+    if (tema === 'fuerte' || tema === 'bajo') {   // the sound at the new volume is the answer
+      onda(VOZ);
+      Volumen[tema === 'fuerte' ? 'mas' : 'menos'](function () { panelSound(tono.abrir); });
+      return;
+    }
     if (!TEMA[tema]) return;
     onda(VOZ); onda(HOLO, 260);
     setTimeout(function () { openDia(tema); panelSound(tono.abrir); }, 420);
@@ -1847,6 +1855,7 @@
     get(C.auroraFeed + (C.auroraFeed.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), function (j) {
       if (j && j.redes) {
         feed = j;
+        Volumen.poner(j.volumen);
         feedAt = Date.now();
         feedFailed = false;
         var text = JSON.stringify(j);
@@ -2565,6 +2574,7 @@
     for (var i = 0; i < list.length; i++) if (list[i] === k + '.mp3') return 'aurora/voz/' + list[i];
     return null;
   }
+  var dicho = 0, diciendo = false;   // which greeting, and whether it is being said or waiting for the volume
   function loadVoice() {
     var src = CALMA ? voiceFor() : null;
     if (voz && voz.getAttribute('src') === src) return;
@@ -2573,20 +2583,29 @@
     try { voz = new Audio(); voz.preload = 'auto'; voz.src = src; voz.load(); } catch (e) { voz = null; }
     if (voz) ['play', 'playing', 'pause', 'ended', 'waiting', 'stalled', 'suspend', 'error', 'abort', 'emptied']
       .forEach(function (ev) { voz.addEventListener(ev, function () { vlog(ev + (ev === 'error' && voz.error ? ' ' + voz.error.code : '')); }); });
+    if (voz) voz.addEventListener('ended', Volumen.despues);
     vlog('carga ' + src);
   }
   /** Only with the big greeting on screen and its letters coming out: never in the black, never behind. */
   function say() {
     vlog('say ' + (voz ? 'rs=' + voz.readyState : 'sin voz') + ' grande=' + !!grande + ' cls=' + root.className);
-    if (!voz || document.hidden || !grande || root.className !== 'listo') return;
-    try {
-      voz.currentTime = 0;
-      var p = voz.play();
-      if (p && p.then) p.then(null, function () {});
-    } catch (e) {}
+    if (!cabe()) return;
+    var n = ++dicho;
+    diciendo = true;
+    Volumen.antes(function () {
+      if (n !== dicho || !cabe()) return;   // silenced while the volume was read
+      try {
+        voz.currentTime = 0;
+        var p = voz.play();
+        if (p && p.then) p.then(null, function () {});
+      } catch (e) {}
+    });
   }
+  function cabe() { return voz && !document.hidden && grande && root.className === 'listo'; }
   /** Silent and back at the start, so it never goes on from halfway. */
   function hush(por) {
+    dicho++;
+    if (diciendo) { diciendo = false; Volumen.despues(); }
     if (!voz) return;
     if (!voz.paused) vlog('hush ' + por);
     try { voz.pause(); voz.currentTime = 0; } catch (e) {}
