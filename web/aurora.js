@@ -471,6 +471,9 @@
     return '<div class="k' + (n.mp ? ' mp' : '') + '">' + esc(n.k) + '</div><div class="ti">' + esc(n.ti) + '</div>';
   }
 
+  /** A figure and what it counts, together: both go down a line at once. */
+  function par(v, que) { return '<i class="junta"><b>' + v + '</b><span>' + que + '</span></i>'; }
+
   var miniaturas = {};
 
   /** What the cards go through, the kinds taking turns so two alike rarely meet: [{key, cls, html}]. */
@@ -496,8 +499,7 @@
     it = (d.itch && d.itch.items) || [];
     for (i = 0; i < it.length && i < 4; i++) {
       grupos[2].push({key: 'i' + it[i].ti, cls: 't-itch',
-        html: '<div class="k">itch.io</div><div class="ti">' + esc(it[i].ti) + '</div><div class="cifra"><b>' + thousands(it[i].vistas) +
-            '</b><span>visitas</span>' + (it[i].descargas ? '<b>' + thousands(it[i].descargas) + '</b><span>descargas</span>' : '') +
+        html: '<div class="k">itch.io</div><div class="ti">' + esc(it[i].ti) + '</div><div class="cifra">' + par(thousands(it[i].vistas), 'visitas') + (it[i].descargas ? par(thousands(it[i].descargas), 'descargas') : '') +
             '</div>' + (it[i].hoy ? '<div class="su"><span class="up">▲ ' + thousands(it[i].hoy) + ' hoy</span></div>' : '')});
     }
     // The channel and the other networks: one card per network, its main number big and the rest beside it.
@@ -511,7 +513,7 @@
     }
     for (i = 0; i < orden.length; i++) {
       var rs = porRed[orden[i]], h = '<div class="k">' + esc(orden[i]) + '</div><div class="cifra grande">';
-      for (var j = 0; j < rs.length && j < 2; j++) h += '<b>' + thousands(rs[j].v) + '</b><span>' + esc(rs[j].em) + '</span>';
+      for (var j = 0; j < rs.length && j < 2; j++) h += par(thousands(rs[j].v), esc(rs[j].em));
       h += '</div>' + (rs[0].d ? '<div class="su">' + esc(rs[0].d) + '</div>' : '');
       grupos[3].push({key: 'r' + orden[i], cls: 't-red', html: h});
     }
@@ -553,8 +555,8 @@
     var s = d.salud, m = d.dinero, c = d.crecer, cuerpo = [], plata = [], crece = [], i;
     if (s && s.peso && s.peso.actual) {
       var p = s.peso, baja = p.inicio - p.actual;
-      cuerpo.push({key: 'sp', cls: 't-salud', html: '<div class="k">Cuerpo · ' + esc(s.dia || '') + '</div><div class="cifra grande"><b>' + kg(p.actual) +
-          '</b><span>kg</span>' + (baja > 0 ? '<span class="up">▼ ' + kg(baja) + ' kg</span>' : '') + '</div>' +
+      cuerpo.push({key: 'sp', cls: 't-salud', html: '<div class="k">Cuerpo · ' + esc(s.dia || '') + '</div><div class="cifra grande">' + par(kg(p.actual), 'kg') +
+          (baja > 0 ? '<span class="up">▼ ' + kg(baja) + ' kg</span>' : '') + '</div>' +
           barra(avancePeso(p), 'b-salud') + '<div class="su">' + avancePeso(p) + ' % del camino a ' + kg(p.meta) + ' kg · ' + esc(p.metaFecha || '') + '</div>'});
     }
     var ln = (s && s.linea) || [];
@@ -569,12 +571,11 @@
     if (ra.length) {
       var otras = [];
       for (i = 1; i < ra.length && i < 3; i++) otras.push(esc(ra[i].ti) + ' <span class="num">' + ra[i].dias + '</span>');
-      cuerpo.push({key: 'sr', cls: 't-salud', html: '<div class="k">Rachas</div><div class="cifra grande"><b>' + ra[0].dias + '</b><span>' +
-          (ra[0].dias === 1 ? 'día ' : 'días ') + esc(ra[0].ti) + '</span></div><div class="su">' + otras.join(' · ') + '</div>'});
+      cuerpo.push({key: 'sr', cls: 't-salud', html: '<div class="k">Rachas</div><div class="cifra grande">' + par(ra[0].dias, (ra[0].dias === 1 ? 'día ' : 'días ') + esc(ra[0].ti)) + '</div><div class="su">' + otras.join(' · ') + '</div>'});
     }
     if (s && (s.sueno || s.pasos)) {
       var dur = s.sueno ? horas(s.sueno.dormir, s.sueno.levantar) : '';
-      cuerpo.push({key: 'ss', cls: 't-salud', html: '<div class="k">Anoche</div><div class="cifra grande"><b>' + esc(dur || '—') + '</b><span>de sueño</span></div>' +
+      cuerpo.push({key: 'ss', cls: 't-salud', html: '<div class="k">Anoche</div><div class="cifra grande">' + par(esc(dur || '—'), 'de sueño') + '</div>' +
           '<div class="su mono">' + (s.sueno ? esc(s.sueno.dormir) + ' → ' + esc(s.sueno.levantar) : '') +
           (s.pasos ? ' · ' + thousands(s.pasos.ayer) + ' pasos ayer' : '') + '</div>'});
     }
@@ -582,7 +583,7 @@
       // Either how much of what came in has gone (mesVa: it races the month, so a tick shows where the month is) or,
       // when the month's income isn't believable yet, how many of its payments are done.
       var an = m.anillo, tiempo = pct(m.diaDelMes, m.diasMes);
-      plata.push({key: 'dm', cls: 't-dinero', html: '<div class="k">Dinero · ' + esc(m.mes || '') + '</div><div class="cifra grande"><b>' + an.pct + '<i class="pc">%</i></b><span>' + esc(an.de) + '</span></div>' + barra(an.pct, an.mesVa && an.pct > tiempo + 10 ? 'b-alto' : 'b-dinero', an.mesVa ? tiempo : null) +
+      plata.push({key: 'dm', cls: 't-dinero', html: '<div class="k">Dinero · ' + esc(m.mes || '') + '</div><div class="cifra grande">' + par(an.pct + '<i class="pc">%</i>', esc(an.de)) + '</div>' + barra(an.pct, an.mesVa && an.pct > tiempo + 10 ? 'b-alto' : 'b-dinero', an.mesVa ? tiempo : null) +
           '<div class="su">' + (an.mesVa ? 'el mes va en el ' + tiempo + ' %' : 'día ' + m.diaDelMes + ' de ' + m.diasMes) +
           (m.casaPct != null ? ' · casa ' + m.casaPct + ' %' : '') + '</div>'});
     }
@@ -603,14 +604,13 @@
     }
     var po = (c && c.portales) || [];
     for (i = 0; i < po.length && i < 3; i++) {
-      crece.push({key: 'cp' + po[i].red, cls: 't-crece', html: '<div class="k">' + esc(po[i].red) + '</div><div class="cifra grande"><b>' + thousands(po[i].v) +
-          '</b><span>' + esc(po[i].em) + '</span></div>' + (po[i].d ? '<div class="su">' + esc(po[i].d) + '</div>' : '')});
+      crece.push({key: 'cp' + po[i].red, cls: 't-crece', html: '<div class="k">' + esc(po[i].red) + '</div><div class="cifra grande">' + par(thousands(po[i].v), esc(po[i].em)) + '</div>' + (po[i].d ? '<div class="su">' + esc(po[i].d) + '</div>' : '')});
     }
     if (c && c.web) {
       var o = c.web.origen || [], od = [];
       for (i = 0; i < o.length && i < 3; i++) od.push(esc(o[i].de) + ' ' + o[i].pct + ' %');
-      crece.push({key: 'cw', cls: 't-crece', html: '<div class="k">torohuar.dev · ' + esc(c.web.d || '') + '</div><div class="cifra grande"><b>' +
-          thousands(c.web.visitas) + '</b><span>visitas</span></div><div class="su">' + od.join(' · ') + '</div>'});
+      crece.push({key: 'cw', cls: 't-crece', html: '<div class="k">torohuar.dev · ' + esc(c.web.d || '') + '</div><div class="cifra grande">' +
+          par(thousands(c.web.visitas), 'visitas') + '</div><div class="su">' + od.join(' · ') + '</div>'});
     }
     return [cuerpo, plata, crece];
   }
@@ -621,7 +621,7 @@
   var ALTOS = [-104, -36, 36, 112];       // where a card can grow, from the middle of its side (px)
 
   function lado(e, izq) {
-    var L = {izq: izq, altos: ALTOS, cards: [], on: 0, alto: izq ? 0 : 3, key: '', cls: '', ocupado: false};
+    var L = {izq: izq, altos: ALTOS, cards: [], on: 0, alto: izq ? 0 : 3, y: 0, key: '', cls: '', ocupado: false};
     for (var i = 0; i < 2; i++) {
       var c = el('div', 'tarjeta', e);
       el('div', 'fondo', c);
@@ -631,34 +631,30 @@
     }
     return L;
   }
-  // Whatever a panel says stays inside its frame (Tony, 2026-12-26): a long name takes a second line, and what still
-  // doesn't fit is drawn a little smaller, as a whole, so its parts keep their proportions.
-  function pasado(e) {
-    var hijos = e.querySelectorAll('.ti, .su, .cifra, .ypp'), i, x;
-    for (i = 0; i < hijos.length; i++) {
-      x = hijos[i];
-      if (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 12) return true;
+  // Whatever a panel says stays inside its frame (texto.js): the card grows with its words, up to ALTO_MAX, always between
+  // the clock and the headline.
+  var ALTO = 200, ALTO_MAX = 320, ARRIBA = 252, ABAJO = 726, CENTRO = 446;
+  function encaja(L, c) {
+    var d = c.lastChild, h;
+    Texto.cabe(d, {alto: ALTO_MAX});
+    h = Math.max(ALTO, d.offsetHeight);
+    if (c.alto !== h) {
+      c.alto = h;
+      c.style.height = h + 'px';
+      c.style.top = (ALTO - h) / 2 + 'px';
+      outline(c.childNodes[1], 520, h, 18, false);
     }
-    x = e.lastChild ? e.lastChild.getBoundingClientRect().bottom - e.firstChild.getBoundingClientRect().top : 0;
-    return x > e.getBoundingClientRect().height * 0.94;
+    return Math.round(Math.max(ARRIBA + h / 2 - CENTRO, Math.min(L.altos[L.alto], ABAJO - h / 2 - CENTRO)));
   }
-  /** One line too wide for its place, a little smaller. */
-  function estrecha(e) {
-    e.style.zoom = 1;
-    if (e.clientWidth && e.scrollWidth > e.clientWidth + 1) e.style.zoom = Math.max(0.55, Math.floor(e.clientWidth / e.scrollWidth * 98) / 100);
-  }
-  function encuadra(e) {
-    var c = e.querySelector('.cifra');
-    if (c) estrecha(c);
-    for (var z = 100; z >= 64; z -= 6) {
-      e.style.zoom = z / 100;
-      if (!pasado(e)) return;
+  /** Tu día: each column down to the foot of the screen; what doesn't fit whole waits for its turn on the home. */
+  var DEJA = [['.noti', 1], ['.pend', 1], ['.vid', 1], ['.paso:not(.actual) .su', 0], ['.subs', 0], ['.semanas', 0], ['.pago', 1], ['.portal', 1], ['.n', 1]];
+  function encajaDia(hoja) {
+    var l = hoja.querySelectorAll('.col'), i, y, e, lejos = !SALA || hoja !== dia;   // read from the bed: nothing under 32 px
+    for (i = 0; i < l.length; i++) {
+      if (!l[i].offsetHeight) continue;
+      for (y = 0, e = l[i]; e && e !== root; e = e.offsetParent) y += e.offsetTop;
+      Texto.cabe(l[i], {alto: 1050 - y, piso: lejos ? 32 : 18, ancha: lejos ? 25 : 16, quita: DEJA});
     }
-  }
-  /** Tu día: the names and figures too wide for their column, each a little smaller. */
-  function encuadraDia() {
-    var l = dia.querySelectorAll('.ti, .n .v, .vid .su'), i;
-    for (i = 0; i < l.length; i++) estrecha(l[i]);
   }
   function xf(e, x, y, s, o) {
     e.style.webkitTransform = e.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
@@ -666,9 +662,9 @@
   }
   /** Drawn into the core: it shrinks towards the core's side and its height, faster as it goes, and goes out. */
   function absorber(L) {
-    var c = L.cards[L.on], y = L.altos[L.alto];
+    var c = L.cards[L.on];
     c.className = 'tarjeta va ' + L.cls;   // it keeps its colours while it goes
-    xf(c, L.izq ? 70 : -70, Math.round(y * 0.35), 0.12, 0);
+    xf(c, L.izq ? 70 : -70, Math.round(L.y * 0.35), 0.12, 0);
   }
   /** Born where it goes: small, from a point near the core's side, growing with a last, soft overshoot. */
   function crecer(L, t) {
@@ -681,11 +677,11 @@
     L.ocupado = false;
     c.className = 'tarjeta ' + t.cls;   // no transition while it is set small, out of sight; measured as what it is
     c.lastChild.innerHTML = t.html;
-    encuadra(c.lastChild);
-    xf(c, L.izq ? 36 : -36, L.altos[a], 0.5, 0);
+    var y = L.y = encaja(L, c);
+    xf(c, L.izq ? 36 : -36, y, 0.5, 0);
     requestAnimationFrame(function () { requestAnimationFrame(function () {
       c.className = 'tarjeta ve ' + t.cls;
-      xf(c, 0, L.altos[a], 1, 1);
+      xf(c, 0, y, 1, 1);
     }); });
   }
   function siguiente(otra) {
@@ -734,8 +730,9 @@
     if (!tk.list.length) return;
     tk.i = (tk.i + 1) % tk.list.length;
     var next = tk.lines[1 - tk.on];
-    next.innerHTML = noticiaHTML(tk.list[tk.i]);
-    estrecha(next.querySelector('.ti'));   // the whole headline, never cut mid-word
+    next.innerHTML = '<div>' + noticiaHTML(tk.list[tk.i]) + '</div>';
+    Texto.cabe(next.firstChild, {alto: 109});   // the whole headline: a long one takes a second line, and starts higher
+    next.style.top = Math.min(0, 74 - next.offsetHeight) + 'px';
     tk.lines[tk.on].className = 'lin';
     next.className = 'lin ve';
     tk.on = 1 - tk.on;
@@ -960,7 +957,7 @@
       ps[2].innerHTML = paginaDia(d);
       ps[3].innerHTML = paginaTuyo(d);
       irPagina(pagina === 1 && !d.reloj ? 0 : pagina);
-      encuadraDia();
+      encajaDia(dia);
       return;
     }
     var h = '<div class="col c-noticias"><div class="etq">Noticias</div>', i;
@@ -986,7 +983,7 @@
           thousands(v[i].vistas) + ' vistas' + (v[i].hoy ? '<span class="up">▲ ' + thousands(v[i].hoy) + ' hoy</span>' : '') + '</div></div></div>';
     }
     dia.lastChild.innerHTML = h + '</div>';
-    encuadraDia();
+    encajaDia(dia);
   }
   // Tu día in his room: four pages, ◀ ▶ between them. «Tú» (his body, today's plan, his money) opens first; «Tu salud»
   // (what his watch, his doctor and the clinic gave) is there only when the feed brings it; «Tu día» is the news, what
@@ -1042,10 +1039,8 @@
       if (s.pasos) h += '<div><span class="k2">Pasos ayer</span><b>' + thousands(s.pasos.ayer) + '</b>' + barra(pct(s.pasos.ayer, s.pasos.meta), 'b-salud') + '</div>';
       h += '</div>';
     }
-    var ln = s.linea || [], largos = 0;
-    for (i = 0; i < ln.length; i++) if (String(ln[i].de || '').length + (!ln[i].hecho && ln[i].clave === s.ahora ? 8 : 0) > 35) largos++;
-    // A long detail takes a second line; with more of them than the height has room for, only the step of now does.
-    h += '</div><div class="col c-plan' + (largos > 3 ? ' llena' : '') + '"><div class="etq">Plan de hoy</div>';
+    var ln = s.linea || [];
+    h += '</div><div class="col c-plan"><div class="etq">Plan de hoy</div>';
     for (i = 0; i < ln.length; i++) {
       var est = ln[i].hecho ? 'hecho' : ln[i].clave === s.ahora ? 'actual' : '';
       h += '<div class="paso ' + est + '"><span class="hora">' + esc(ln[i].hora || '') + '</span><span class="m"></span><div class="x"><div class="ti">' + esc(ln[i].ti) + '</div><div class="su">' +
@@ -1289,6 +1284,7 @@
     var caja = salud.caja = el('div', 'ab dia salud', root);
     caja.innerHTML = '<div class="tira"><span class="etq">Aurora · Tu salud</span><span class="meta">▲ ocultar</span></div>' +
         '<div class="paginas en-1"><div class="pagina p-reloj cols">' + paginaReloj(r) + '</div></div>';
+    encajaDia(caja);
     diaOpen = true;
     salud.timer = setTimeout(function () { openDia(false); }, SALUD_MAX);
     caja.offsetWidth;   // its starting place, before it rises
@@ -1338,6 +1334,7 @@
     dz.querySelector('.dz-frase').innerHTML = t.frase;
     dz.querySelector('.dz-ficha').innerHTML = t.ficha || '';
     dz.querySelector('.dz-temas').innerHTML = dots;
+    if (fase === 2) Texto.cabe(dz.querySelector('.dz-habla'), {alto: 800, piso: 32, ancha: 25});
     dz.className = 'ab despierta ve f' + fase;
     var html = document.documentElement;
     html.className = html.className.replace(/ despertando/g, '') + ' despertando';
@@ -1599,8 +1596,8 @@
     t.frase = fraseDe(t, manana.parte);
     if (!cambia) { despertar(2, p, manana.n); return; }
     var hb = dz.querySelector('.dz-habla');
-    hb.className = 'dz-habla cambia';   // out, new words, back in: never a cut
-    manana.timer = setTimeout(function () { despertar(2, p, manana.n); hb.className = 'dz-habla'; }, 380);
+    toggleClass(hb, 'cambia', true);   // out, new words, back in: never a cut
+    manana.timer = setTimeout(function () { despertar(2, p, manana.n); toggleClass(hb, 'cambia', false); }, 380);
   }
   function mananaSigue() {
     var p = manana.plan, t = p.temas[manana.n], g = manana.gen;
@@ -1936,6 +1933,12 @@
   var row = [], focus = 0, sheetOpen = false, lastInputs = [];
   var cocina = null;
 
+  /** An app's or an input's name inside its tile. */
+  function nombre(lg, t, cls) {
+    var w = el('span', cls, lg);
+    w.textContent = t;
+    Texto.cabe(w, {alto: 100});
+  }
   function tileFor(a, parent, width) {
     var t = el('div', 'app', parent);
     t.style.width = width + 'px';
@@ -1959,8 +1962,7 @@
       var gi = el('span', 'glifo', lg);
       gi.style.width = '22px'; gi.style.height = '31px';
       gi.style.webkitMaskImage = gi.style.maskImage = 'url(symbols/' + (a.symbol || 'hdmi') + '.png)';
-      // The name the TV gives the input ("PS4 Consola"); a short one ("HDMI 2") stays on one line.
-      el('span', 'w entrada' + (String(a.title).length <= 8 ? ' corta' : ''), lg).textContent = a.title;
+      nombre(lg, a.title, 'w entrada');
     } else if (L2 && L2.img) {
       var im = el('img', '', lg);
       im.src = L2.img;
@@ -1974,9 +1976,9 @@
       var ic = el('img', '', lg);
       ic.src = a.icon;
       ic.style.height = '64px';
-      ic.onerror = function () { lg.innerHTML = '<span class="w">' + esc(a.title) + '</span>'; };
+      ic.onerror = function () { lg.innerHTML = ''; nombre(lg, a.title, 'w'); };
     } else {
-      el('span', 'w', lg).textContent = (L2 && L2.w2) || a.title;
+      nombre(lg, (L2 && L2.w2) || a.title, 'w');
     }
     outline(line, width, 112, 14, false);
     outline(bright, width, 112, 14, true);

@@ -31,16 +31,10 @@
     function borde(e, w, h) { e.insertAdjacentHTML('beforeend', '<svg class="borde"><path d="M20 .5H' + (w - 0.5) + 'V' + (h - 20) + 'L' + (w - 20) + ' ' + (h - 0.5) + 'H.5V20Z" fill="none" stroke="rgba(79,216,255,.42)"/><path d="M' + (w - 18) + ' 0H' + w + 'V18M0 ' + (h - 18) + 'V' + h + 'H18" fill="none" stroke="#bfefff" stroke-width="3"/></svg>'); }
     function panel(cls, x, y, w, h) { var e = caja(el('ab ' + cls, vista), x, y, w, h); caja(el('ab panel corte', e), 0, 0, w, h); borde(e, w, h); return e; }
 
-    /** Un texto que siempre cabe en `w`×`h`: baja de letra hasta 32 px y, si ni así entra a lo ancho, parte la línea. */
+    /** Un texto que siempre cabe en `w`×`h` (texto.js, la regla de todas las pantallas). */
     function aj(t, w, h, entero) { return '<s class="aj' + (entero ? ' entero' : '') + '" data-w="' + w + '" data-h="' + h + '">' + t + '</s>'; }
     function ajusta(dentro) {
-      cada(dentro.querySelectorAll('.aj'), function (e) {
-        var w = +e.getAttribute('data-w'), h = +e.getAttribute('data-h'), z = parseFloat(window.getComputedStyle(e).fontSize);
-        if (e.className.indexOf('entero') > 0) e.style.maxWidth = w + 'px';
-        while (z > 32 && (e.offsetWidth > w || e.offsetHeight > h)) { z = Math.max(32, z - 2); e.style.fontSize = z + 'px'; }
-        if (e.offsetHeight > h && e.className.indexOf('entero') > 0) e.style.lineHeight = '1.06';
-        if (e.offsetWidth > w) { e.style.maxWidth = w + 'px'; e.style.whiteSpace = 'normal'; }
-      });
+      window.Texto.ajusta(dentro);
       // un nombre de dos líneas en un cuadro chico: la cantidad baja de letra
       cada(dentro.querySelectorAll('.ing.chica'), function (e) { if (e.querySelector('h3').offsetHeight > 50) e.className += ' dos'; });
     }
