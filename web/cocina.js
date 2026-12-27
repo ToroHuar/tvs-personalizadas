@@ -458,8 +458,9 @@
       else if (!M.conectada) { t = 'Spotify sin conectar'; p = 'Tony lo conecta una sola vez, en el celular: Aparatos, Spotify.'; }
       else if (s) { t = s.cancion; p = s.artista + ' · Spotify' + (s.aparato ? ' en ' + s.aparato : ''); }
       else { t = 'Nada sonando'; p = M.conLista ? 'Elige dónde poner la lista de cocinar.' : 'Conectado. Falta la lista.'; }
-      el('ab suena', vista, '<h1>' + esc(t) + '</h1><p>' + esc(p) + '</p>' + (ojo ? '<p class="ojo">' + ojo + '</p>' : ''));
+      var dice = el('ab suena', vista, '<h1>' + esc(t) + '</h1><p>' + esc(p) + '</p>' + (ojo ? '<p class="ojo">' + ojo + '</p>' : ''));
       var c = el('ab opciones', vista), ancho = o.length * 444 - 24;
+      window.Texto.cabe(dice, {alto: c.offsetTop - dice.offsetTop - 30, piso: 32});
       cada(o, function (x, i) { var e = el('marca chica corte', c, x[0]); e.style.left = (1752 - ancho) / 2 + i * 444 + 'px'; toca(e, function () { S.arriba = false; S.op = i; }); });
       S.op = Math.min(S.op, Math.max(0, o.length - 1));
       focoMusica();

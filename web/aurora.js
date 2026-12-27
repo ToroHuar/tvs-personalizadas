@@ -2801,7 +2801,7 @@
   }
 
   // The room's TV sees its own screen go off and on (AuroraActivity), so it needs no watcher. Off: the black, ready for
-  // the next welcome. On: she greets. While the alarm is calling, nothing changes.
+  // the next welcome. On: she greets. Off while the alarm calls or talks: that alarm is over.
   window.AuroraApaga = function () {
     if (manana.on) mananaFin();   // turned off while she called or talked: that alarm is over
     if (!armed) arm();

@@ -136,6 +136,7 @@ async function tele(t) {
       await A('cocina.cerrar(); 1'); await p.waitForTimeout(60); };
     if (mio()) {
     for (const parte of ['despensa', 'recetas', 'cocino', 'hoy', 'musica']) for (const n of [0, 2, 6, 14]) await abre(`${parte} ${n}`, { parte }, Array(n).fill(parte === 'cocino' ? 39 : 40));
+    nueva(t, { cancion: 'Las extraordinarias aventuras submarinas del capitán Transmogrificador y su tripulación (en vivo desde el Estadio Nacional, versión extendida)', artista: 'Orquesta Sinfónica Nacional del Perú, Los Extraordinarios Hermanos Transmogrificadores y sus invitados internacionales' }); await abre('musica larga', { parte: 'musica' });
     nueva(t, { despensa: 'vacia' }); await abre('despensa vacía', { parte: 'despensa' }); nueva(t, { vacia: true }); await abre('despensa sin revisar', { parte: 'despensa' });
     nueva(t, {}); await abre('saludo', {}); F[t].voz({ haz: 'que' }); for (let i = 0; i < RECETAS.length; i++) await abre(`elige ${i + 1}`, { voz: true }, Array(i).fill(39));
     }
