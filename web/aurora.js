@@ -1659,7 +1659,8 @@
   }
   /** The alarm: the finished home under her, then she calls. */
   function despiertaReal() {
-    if (SALA || manana.on) return;
+    if (SALA) return;
+    if (manana.on) mananaFin();   // one left open (the TV went off, or lost power, while she talked) never blocks the next
     despierto();
     callar();
     Volumen.suelta();   // a greeting may still hold it: the alarm keeps, and gives back, the real one
@@ -2802,7 +2803,7 @@
   // The room's TV sees its own screen go off and on (AuroraActivity), so it needs no watcher. Off: the black, ready for
   // the next welcome. On: she greets. While the alarm is calling, nothing changes.
   window.AuroraApaga = function () {
-    if (manana.on) return;
+    if (manana.on) mananaFin();   // turned off while she called or talked: that alarm is over
     if (!armed) arm();
     wanted = false;
     sound(false);
