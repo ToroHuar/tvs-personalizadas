@@ -94,6 +94,11 @@ final class AuroraVoz extends UtteranceProgressListener implements TextToSpeech.
         }
     }
 
+    /** Whether everything asked for with prepare is done, or the TV has no voice. */
+    synchronized boolean made() {
+        return state != 0 && making == null && ahead.isEmpty();
+    }
+
     private synchronized void made(boolean ok) {
         String s = making;
         making = null;

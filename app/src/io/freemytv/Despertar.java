@@ -4,9 +4,13 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 import java.io.IOException;
+import java.util.Collections;
 
 /**
  * Lima, the room: Aurora wakes ToroHuar. At the hour he asked for (AlarmaRazer; none asked, none rings) the TV comes on
@@ -19,6 +23,10 @@ final class Despertar {
     /** When the alarm opened Aurora (ms), in the intent that opens it: see {@link #calls}. */
     private static final String AT = "despertarA";
 
+    /** The minute before it (HomeReceiver): the voice gets ready with the screen still off. */
+    static final String WARM = HomeMode.PKG + ".DESPERTAR_VOZ";
+    private static final long WARM_MS = 60_000;
+
     private Despertar() {}
 
     /**
@@ -28,6 +36,11 @@ final class Despertar {
      */
     static boolean calls(Intent i) {
         return Math.abs(System.currentTimeMillis() - i.getLongExtra(AT, 0)) < 120_000;
+    }
+
+    private static PendingIntent warming(Context c) {
+        Intent i = new Intent(WARM).setClass(c, HomeReceiver.class);
+        return PendingIntent.getBroadcast(c, 9, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent alarm(Context c) {
@@ -53,11 +66,34 @@ final class Despertar {
         if (am == null) return;
         if (at < 0) {
             am.cancel(alarm(c));
+            am.cancel(warming(c));
             return;
         }
         Intent show = new Intent(c, AuroraActivity.class);
         PendingIntent open = PendingIntent.getActivity(c, 8, show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open), alarm(c));
+        try {   // apart: whatever happens to it, the alarm rings
+            if (at - WARM_MS > System.currentTimeMillis()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at - WARM_MS, warming(c));
+            else am.cancel(warming(c));
+        } catch (RuntimeException e) {
+            AppLog.w("despertar: voice not ahead (" + e + ")");
+        }
+    }
+
+    /**
+     * A minute before the alarm (off the main thread): the TV's voice takes 18 s to start on a sleeping JVC (2026-12-27),
+     * and an OK pressed sooner met silence. It makes one sentence to a file, unheard, and lets go once she is talking.
+     */
+    static void warm(Context c) {
+        PowerManager pm = c.getSystemService(PowerManager.class);
+        PowerManager.WakeLock lock = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "freemytv:voz");
+        if (lock != null) lock.acquire(WARM_MS + 30_000);
+        AuroraVoz voz = new AuroraVoz(c, (id, ok) -> {});
+        long from = SystemClock.elapsedRealtime();
+        voz.prepare(Collections.singletonList("Buenos d\u00edas."));
+        while (!voz.made() && SystemClock.elapsedRealtime() - from < 50_000) SystemClock.sleep(250);
+        AppLog.w("despertar: voice " + (voz.made() ? "ready in " : "NOT ready in ") + (SystemClock.elapsedRealtime() - from) + " ms");
+        new Handler(Looper.getMainLooper()).postDelayed(voz::close, WARM_MS + 20_000);
     }
 
     /**

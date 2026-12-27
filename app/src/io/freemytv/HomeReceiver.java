@@ -3,6 +3,7 @@ package io.freemytv;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 
 /**
  * System notices for the main process: the TV booted, this app was updated, the sleep timer or the room's alarm
@@ -25,6 +26,9 @@ public class HomeReceiver extends BroadcastReceiver {
             later(() -> Updates.status(context, intent));
         } else if (Despertar.ACTION.equals(action)) {
             later(() -> Despertar.fire(context));   // ADB is network
+        } else if (Despertar.WARM.equals(action)) {
+            new Thread(() -> Despertar.warm(context)).start();   // longer than a notice may be held: its own wake lock
+            later(() -> SystemClock.sleep(8_000));
         } else if (SleepTimer.ACTION.equals(action)) {
             long setAt = intent.getLongExtra("setAt", 0);
             later(() -> SleepTimer.fire(context, setAt));   // ADB is network
