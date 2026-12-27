@@ -35,6 +35,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,8 +133,34 @@ public class AuroraActivity extends Activity {
         if (!greet || !resumed || !getSystemService(PowerManager.class).isInteractive()) return;
         greet = false;
         greeted();
-        AppLog.w("aurora: TV on, greeting");
-        web.evaluateJavascript("window.AuroraSaluda&&AuroraSaluda()", null);
+        long on = SystemClock.elapsedRealtime();
+        work.execute(() -> {
+            if (forAlarm(on)) return;
+            main.post(() -> {
+                if (isDestroyed() || !resumed) return;
+                AppLog.w("aurora: TV on, greeting");
+                web.evaluateJavascript("window.AuroraSaluda&&AuroraSaluda()", null);
+            });
+        });
+    }
+
+    /**
+     * Whether the Razer turned the TV on only to leave the alarm's hour (AlarmaRazer): then she says nothing, the TV
+     * goes off again by itself. With the remote it is known at once; by the network, when the Razer answers.
+     */
+    private boolean forAlarm(long on) {
+        if (Config.AURORA_FEED.isEmpty()) return false;
+        try (Adb adb = Adb.connect(this, 0, null)) {
+            if (!AlarmaRazer.byNetwork(adb)) return false;
+        } catch (IOException e) {
+            return false;
+        }
+        for (int i = 0; i < 40; i++) {
+            int woken = AlarmaRazer.wokenByAlarm(this, on - 3_000);
+            if (woken >= 0) return woken == 1;
+            SystemClock.sleep(250);
+        }
+        return false;
     }
 
     static final String PAGE = "file:///android_asset/aurora/index.html";
@@ -221,6 +248,17 @@ public class AuroraActivity extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    private void prepare(String sentences) {
+        try {
+            JSONArray a = new JSONArray(sentences);
+            List<String> all = new java.util.ArrayList<>();
+            for (int i = 0; i < a.length(); i++) all.add(a.getString(i));
+            voz.prepare(all);
+        } catch (org.json.JSONException e) {
+            AppLog.w("aurora voz: " + e);
+        }
     }
 
     /** A reply to the page's request number id (TV._reply in web/tv.js). */
@@ -377,6 +415,18 @@ public class AuroraActivity extends Activity {
             boolean d = a.despertar;
             a.despertar = false;
             return d;
+        }
+
+        /** The hour the alarm has today (HH:mm), or "". */
+        @JavascriptInterface
+        public String alarmaHoy() {
+            return Despertar.today(a);
+        }
+
+        /** Gets the TV's voice ready to say these sentences (a JSON list) with no wait. */
+        @JavascriptInterface
+        public void prepara(String sentences) {
+            a.prepare(sentences);
         }
 
         /** The TV's voice says text; AuroraVoz.listo(id, ok) when it ends. */

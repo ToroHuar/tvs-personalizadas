@@ -9,10 +9,8 @@ import android.os.PowerManager;
 import java.io.IOException;
 
 /**
- * Lima, the room: Aurora wakes ToroHuar. Every day at aurora_alarm (HH:mm, config.properties; empty = no alarm;
- * another hour on one date: AlarmaHora) the TV comes on by itself and opens Aurora calling him (web/aurora.js,
- * «Aurora te despierta»). The alarm is the
- * system's alarm clock, so it fires with the TV asleep; the next one is set as each one fires, at boot and when the
+ * Lima, the room: Aurora wakes ToroHuar. At the hour he asked for (AlarmaRazer; none asked, none rings) the TV comes on
+ * by itself and opens Aurora calling him (web/aurora.js, «Aurora te despierta»). The alarm is the system's alarm clock, so it fires with the TV asleep; the next one is set as each one fires, at boot and when the
  * app is updated or opened. Only in a home_style=aurora build.
  */
 final class Despertar {
@@ -37,9 +35,20 @@ final class Despertar {
         return PendingIntent.getBroadcast(c, 7, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Today's hour (HH:mm), or "" if it doesn't ring today. */
+    static String today(Context c) {
+        return Config.AURORA ? AlarmaHora.of(AlarmaRazer.rule(c), AlarmaHora.day(java.util.Calendar.getInstance())) : "";
+    }
+
+    /** Whether today's alarm rang less than `within` ms ago. */
+    static boolean rang(Context c, long now, long within) {
+        long at = AlarmaHora.next(now - within - 30_000, AlarmaRazer.rule(c));
+        return at > 0 && at <= now;
+    }
+
     /** Sets the next alarm; there is only ever one, a new one replaces the old. */
     static void schedule(Context c) {
-        long at = Config.AURORA ? AlarmaHora.next(System.currentTimeMillis(), Config.AURORA_ALARM, Config.AURORA_ALARM_UNA) : -1;
+        long at = Config.AURORA ? AlarmaHora.next(System.currentTimeMillis(), AlarmaRazer.rule(c)) : -1;
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
         if (at < 0) {

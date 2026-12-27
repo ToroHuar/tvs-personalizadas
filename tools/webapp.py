@@ -17,7 +17,7 @@ import translate  # noqa: E402  (the catalogues and the keys the web app uses)
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
            'currency': '', 'temperature': 'auto', 'theme': 'auto', 'showCrypto': True, 'hideAnimation': False, 'hideApps': [],
            'shelfApps': [], 'drawerFirst': False, 'openPicksIn': 'apps', 'clockFormat': 'auto',
-           'homeStyle': 'freemytv', 'auroraVariant': 'sala', 'auroraFeed': '', 'auroraAlarm': '', 'auroraAlarmaUna': '', 'auroraReposo': ''}
+           'homeStyle': 'freemytv', 'auroraVariant': 'sala', 'auroraFeed': '', 'auroraReposo': ''}
 
 
 def config_from_args(args):
@@ -82,8 +82,6 @@ def read_config(path):
         'homeStyle': 'aurora' if values.get('home_style', '').strip().lower() == 'aurora' else 'freemytv',
         'auroraVariant': 'cuarto' if values.get('aurora_variant', '').strip().lower() == 'cuarto' else 'sala',
         'auroraFeed': values.get('aurora_feed', '').strip(),
-        'auroraAlarm': values.get('aurora_alarm', '').strip(),   # HH:mm: Aurora wakes him (room only)
-        'auroraAlarmaUna': values.get('aurora_alarm_una', '').strip(),   # yyyy-MM-dd HH:mm: another hour, that date only
         'auroraReposo': values.get('aurora_reposo', '').strip(),   # minutes without a key until the panels come out big
     }
 

@@ -8,3 +8,6 @@ mkdir -p out/order-tests
 "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -encoding UTF-8 -d out/order-tests \
   app/src/io/freemytv/VolumenMinimo.java tests/VolumenMinimoTest.java
 "${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp out/order-tests io.freemytv.VolumenMinimoTest
+"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -encoding UTF-8 -d out/order-tests \
+  app/src/io/freemytv/AlarmaHora.java tests/AlarmaHoraTest.java
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp out/order-tests io.freemytv.AlarmaHoraTest

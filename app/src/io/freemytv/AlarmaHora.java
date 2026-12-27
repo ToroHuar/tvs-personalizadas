@@ -4,42 +4,57 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * When the room's alarm rings next (Despertar): every day at aurora_alarm, except on the date of aurora_alarm_una
- * («yyyy-MM-dd HH:mm»), when it rings only at that hour. Past that date, or if it can't be read, it changes nothing.
+ * When the room's alarm rings next (Despertar), from the rule the Razer gives (AlarmaRazer): «12 siempre=sin
+ * 2026-12-28=05:30»: its version, the hour of every day and the hour of some dates; «sin» is no alarm.
  */
 final class AlarmaHora {
     private AlarmaHora() {}
 
-    /** Minutes after midnight of HH:mm, or -1. */
-    static int minutes(String hhmm) {
-        String[] p = hhmm.trim().split(":");
-        if (p.length != 2) return -1;
-        try {
-            int h = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());
-            return h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : -1;
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+    private static final String HOUR = "(sin|([01]\\d|2[0-3]):[0-5]\\d)";
+
+    static boolean valid(String rule) {
+        return rule.matches("\\d{1,9} siempre=" + HOUR + "( 20\\d\\d-\\d\\d-\\d\\d=" + HOUR + ")*");
     }
 
-    /** The next alarm after now (ms), or -1 without a daily one. */
-    static long next(long now, String daily, String once) {
-        int every = minutes(daily);
-        if (every < 0) return -1;
-        String[] una = once.trim().split("\\s+");
-        int only = una.length == 2 ? minutes(una[1]) : -1;
-        for (int d = 0; ; d++) {
+    /** 0 without a rule. */
+    static int version(String rule) {
+        return valid(rule) ? Integer.parseInt(rule.substring(0, rule.indexOf(' '))) : 0;
+    }
+
+    /** The hour (HH:mm) of a day (yyyy-MM-dd), or "" if it doesn't ring. */
+    static String of(String rule, String day) {
+        if (!valid(rule)) return "";
+        String every = "sin";
+        for (String s : rule.split(" ")) {
+            if (s.startsWith(day + "=")) return hour(s);
+            if (s.startsWith("siempre=")) every = s;
+        }
+        return hour(every);
+    }
+
+    private static String hour(String s) {
+        String h = s.substring(s.indexOf('=') + 1);
+        return h.equals("sin") ? "" : h;
+    }
+
+    static String day(Calendar c) {
+        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** The next alarm after now (ms), within a year, or -1 if there is none. */
+    static long next(long now, String rule) {
+        for (int d = 0; d <= 366; d++) {
             Calendar c = Calendar.getInstance();
             c.setTimeInMillis(now);
             c.add(Calendar.DAY_OF_MONTH, d);
-            String day = String.format(Locale.US, "%04d-%02d-%02d",
-                    c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
-            int at = only >= 0 && day.equals(una[0]) ? only : every;
-            c.set(Calendar.HOUR_OF_DAY, at / 60);
-            c.set(Calendar.MINUTE, at % 60);
+            String at = of(rule, day(c));
+            if (at.isEmpty()) continue;
+            c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(at.substring(0, 2)));
+            c.set(Calendar.MINUTE, Integer.parseInt(at.substring(3)));
             c.set(Calendar.SECOND, 0);
             c.set(Calendar.MILLISECOND, 0);
             if (c.getTimeInMillis() > now + 30_000) return c.getTimeInMillis();
         }
+        return -1;
     }
 }

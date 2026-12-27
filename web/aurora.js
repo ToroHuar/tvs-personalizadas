@@ -1457,6 +1457,25 @@
 
   function andro(m) { var A = window.FmtvAndroid; return A && typeof A[m] === 'function' ? A : null; }
   function volumenA(p) { var A = andro('volumenA'); if (A) try { A.volumenA(Math.round(p)); } catch (e) {} }
+  /** The hour the alarm has today ('HH:mm'), '' if none: he changes it with a sentence (AlarmaRazer in the app). */
+  function alarmaHoy() { var A = andro('alarmaHoy'); try { return A ? String(A.alarmaHoy()) : ''; } catch (e) { return ''; } }
+  /**
+   * What she will say, made ahead by the TV's voice while she calls him: after «ahora te leo» she went silent for 10 to
+   * 15 s (2026-12-27), the time that voice took to start. Again each time something new comes.
+   */
+  function mananaPrepara() {
+    var A = andro('prepara'), planes = [manana.plan, mananaRazer(feed)], todo = [], i, j, k, t, s;
+    if (!A || !manana.on) return;
+    for (i = 0; i < 2; i++) for (j = 0; planes[i] && j < planes[i].temas.length; j++) {
+      if (i === 0 && j < manana.n) continue;
+      t = planes[i].temas[j].partes;
+      for (k = 0; k < t.length; k++) if (todo.indexOf(t[k]) < 0) todo.push(t[k]);
+    }
+    s = JSON.stringify(todo);
+    if (s === manana.listas) return;
+    manana.listas = s;
+    try { A.prepara(s); } catch (e) {}
+  }
   /** One of her recorded sentences (sonido/voz/<id>.wav), then fn. */
   function vozGrabada(id, fn) {
     var g = manana.gen, a = new Audio('sonido/voz/' + id + '.wav'), done = false;
@@ -1487,7 +1506,7 @@
         else manana.timer = setTimeout(fin, leer);
       }
       vozTV.cb[id] = listo;
-      manana.timer = setTimeout(function () { var B = andro('calla'); if (B) try { B.calla(); } catch (e) {} listo(false); }, 15000 + leer * 2);
+      manana.timer = setTimeout(function () { var B = andro('calla'); if (B) try { B.calla(); } catch (e) {} listo(false); }, 7000 + leer * 1.6);
       try { A.habla(texto, id); } catch (e) { listo(false); }
     })();
   }
@@ -1608,7 +1627,7 @@
       if (++manana.parte < t.partes.length) { mananaPinta(false); mananaSigue(); return; }
       if (!mananaPasa()) { mananaCierra(); return; }
       mananaPinta(true);
-      manana.timer = setTimeout(mananaSigue, 900);
+      manana.timer = setTimeout(mananaSigue, 450);
     });
   }
   function mananaCierra() {
@@ -1632,9 +1651,25 @@
     despertar(1, {temas: [{tema: '', frase: ''}]}, 0);   // the hour on screen keeps up
     manana.vol = Math.min(VOL_TOPE, VOL_INICIO + manana.intento * VOL_PASO);
     volumenA(Math.max(manana.vol, manana.vol0, Volumen.minimo()));
-    vozGrabada(manana.intento ? 'pide-' + ((manana.intento - 1) % 4 + 1) : (/^10:00$/.test(C.auroraAlarm || '') && new Date().getHours() === 10 ? 'llama-diez' : 'llama'));
+    vozGrabada(manana.intento ? 'pide-' + ((manana.intento - 1) % 4 + 1) : (alarmaHoy() === '10:00' && new Date().getHours() === 10 ? 'llama-diez' : 'llama'));
     manana.intento++;
     manana.timer = setTimeout(mananaLlama, 60000);
+  }
+  /** What is newest now: he may have taken minutes to answer. */
+  function mananaPlan() {
+    manana.plan = mananaRazer(feed) || mananaDe(feed || {}, manana.wx);
+    mananaPrepara();
+    return manana.plan.temas.length > 0;
+  }
+  /** After «ahora te leo»: with what came since the alarm rang; if he answered so soon that it hasn't, up to 3 s more for it. */
+  function mananaEmpieza(ms) {
+    if (feedAt < manana.desde && ms < 3000) {
+      if (!ms) loadFeed();
+      manana.timer = setTimeout(function () { mananaEmpieza(ms + 250); }, 250);
+      return;
+    }
+    if (mananaPlan()) mananaPinta(false);
+    mananaSigue();
   }
   /** A key while she is there. */
   function mananaTecla(k) {
@@ -1644,10 +1679,9 @@
       manana.fase = 2; manana.n = 0; manana.parte = 0;
       volumenA(Math.max(manana.vol0, Math.min(manana.vol || VOL_INICIO, 60), Volumen.minimo()));
       clearTimeout(manana.wxT);
-      manana.plan = mananaRazer(feed) || mananaDe(feed || {}, manana.wx);   // what is newest now: he may have taken minutes
-      if (!manana.plan.temas.length) { mananaFin(); return; }
+      if (!mananaPlan()) { mananaFin(); return; }
       mananaPinta(false);
-      vozGrabada('entra', function () { manana.timer = setTimeout(mananaSigue, 500); });
+      vozGrabada('entra', function () { manana.timer = setTimeout(function () { mananaEmpieza(0); }, 150); });
     } else if (k === K.back || k === 27 || k === 8) {
       mananaFin();
     } else if (k === K.right || k === K.ok) {   // the next subject
@@ -1680,9 +1714,13 @@
             else if (manana.fase === 1 && ++intentos < 15) manana.wxT = setTimeout(pronostico, 20000);
           });
     })();
-    setTimeout(loadFeed, 12000);
+    // The feed too, every 4 s until one made after the alarm comes; then every 30 s: his night comes when he unlocks his iPhone.
+    manana.desde = Date.now(); manana.plan = null; manana.listas = '';
+    mananaPrepara();
+    loadFeed();
     clearInterval(manana.feedT);
-    manana.feedT = setInterval(loadFeed, 30000);   // his night comes when he unlocks his iPhone
+    var vez = 0;
+    manana.feedT = setInterval(function () { if (feedAt < manana.desde || ++vez % 7 === 0) loadFeed(); }, 4000);
   }
   window.AuroraDespierta = function () { var A = andro('despertar'); if (A && A.despertar()) despiertaReal(); };
 
@@ -1872,6 +1910,7 @@
         if (amanece && !SALA) j.manana = amanece;
         // The same news redrawn costs ~250 ms of layout and paint on the TV (2026-12-12): only what changed is drawn.
         if (text !== feedShown) { feedShown = text; render(feed); } else renderEstado();
+        mananaPrepara();
       } else {
         feedFailed = true;
         if (!feed) {
@@ -2702,9 +2741,7 @@
   /** The room's alarm lights the screen up to 10 s before it opens Aurora calling (Despertar.fire): in its first half
    *  minute the welcome waits, so she doesn't greet over it. The ms left, 0 the rest of the day. */
   function alarmaLlega() {
-    var d = new Date(), una = (C.auroraAlarmaUna || '').split(' ');   // another hour, on that date only
-    var hoy = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-    var m = /^(\d\d?):(\d\d)$/.exec((una[0] === hoy && una[1]) || C.auroraAlarm || '');
+    var d = new Date(), m = /^(\d\d):(\d\d)$/.exec(alarmaHoy());
     var va = m && !SALA ? d.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2]).getTime() : -1;
     return va >= 0 && va < 30000 ? 30000 - va : 0;
   }

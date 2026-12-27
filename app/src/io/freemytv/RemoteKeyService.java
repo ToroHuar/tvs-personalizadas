@@ -9,7 +9,13 @@ import android.view.accessibility.AccessibilityEvent;
  * system waits for it on every key (up to half a second), so it runs in a process of its own and does next to nothing.
  */
 public class RemoteKeyService extends AccessibilityService {
+    /** Lima: this process is always up, so it also waits for the room's alarm. */
+    @Override protected void onServiceConnected() {
+        AlarmaRazer.start(this);
+    }
+
     @Override protected boolean onKeyEvent(KeyEvent event) {
+        AlarmaRazer.lastKey = event.getEventTime();
         return RemoteKeys.onKey(this, event);
     }
 
